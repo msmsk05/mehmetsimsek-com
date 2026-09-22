@@ -153,7 +153,7 @@ if (contactReference) {
     }
 
     const { error } = await resend.emails.send({
-  from: "Website Contact <onboarding@resend.dev>",
+  from: "Mehmet Simsek Website <contact@msimsek.nl>",
 
   to: ["msimsekfg@gmail.com"],
 
