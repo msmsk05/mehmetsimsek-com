@@ -15,21 +15,20 @@ export default function ProjectsPage() {
   const projects = getAllProjects();
 
   return (
-    <main className="max-w-7xl mx-auto px-6 py-24">
+    <main className="mx-auto max-w-7xl px-6 py-24">
       {/* INTRODUCTION */}
       <section className="max-w-4xl">
-        <span className="text-sm font-semibold tracking-wide text-blue-600 uppercase">
+        <span className="text-sm font-semibold uppercase tracking-wide text-blue-600">
           Selected Work
         </span>
 
-        <h1 className="text-5xl md:text-6xl font-bold tracking-tight mt-4 leading-tight">
+        <h1 className="mt-4 text-5xl font-bold leading-tight tracking-tight md:text-6xl">
           AI projects, experiments and architectures.
         </h1>
 
-        <p className="text-xl text-gray-500 mt-8 leading-relaxed max-w-3xl">
+        <p className="mt-8 max-w-3xl text-xl leading-relaxed text-gray-500">
           A collection of solutions exploring generative AI, intelligent
-          agents, enterprise knowledge, automation and modern AI
-          architectures.
+          agents, enterprise knowledge, automation and modern AI architectures.
         </p>
       </section>
 
@@ -41,51 +40,63 @@ export default function ProjectsPage() {
               No projects yet
             </h2>
 
-            <p className="text-gray-500 mt-3">
+            <p className="mt-3 text-gray-500">
               New AI projects will appear here soon.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
             {projects.map((project) => (
               <Link
                 key={project.slug}
                 href={`/projects/${project.slug}`}
                 className="group flex flex-col rounded-3xl border border-gray-200 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl"
               >
-                <div className="flex items-center justify-between gap-4">
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
-                    {project.category}
-                  </span>
-
-                  {project.featured && (
-                    <span className="text-sm text-gray-400">
-                      Featured Project
-                    </span>
-                  )}
+              {project.coverImage && (
+                <div className="aspect-[16/10] overflow-hidden border-b border-gray-100 bg-gray-100">
+                  <img
+                    src={project.coverImage}
+                    alt={project.title}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
+              )}
 
-                <h2 className="text-3xl font-semibold tracking-tight mt-8 group-hover:text-blue-600 transition">
-                  {project.title}
-                </h2>
-
-                <p className="text-gray-500 mt-4 leading-relaxed">
-                  {project.description}
-                </p>
-
-                <div className="flex flex-wrap gap-2 mt-8">
-                  {project.technologies.map((technology) => (
-                    <span
-                      key={technology}
-                      className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600"
-                    >
-                      {technology}
+                <div className="flex flex-1 flex-col p-8">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
+                      {project.category}
                     </span>
-                  ))}
-                </div>
 
-                <div className="mt-auto pt-10 text-sm font-semibold group-hover:text-blue-600 transition">
-                  View project →
+                    {project.featured && (
+                      <span className="text-sm text-gray-400">
+                        Featured Project
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 className="mt-8 text-3xl font-semibold tracking-tight transition group-hover:text-blue-600">
+                    {project.title}
+                  </h2>
+
+                  <p className="mt-4 leading-relaxed text-gray-500">
+                    {project.description}
+                  </p>
+
+                  <div className="mt-8 flex flex-wrap gap-2">
+                    {project.technologies.map((technology) => (
+                      <span
+                        key={technology}
+                        className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600"
+                      >
+                        {technology}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="mt-auto pt-10 text-sm font-semibold transition group-hover:text-blue-600">
+                    View project →
+                  </div>
                 </div>
               </Link>
             ))}
@@ -95,15 +106,15 @@ export default function ProjectsPage() {
 
       {/* PROJECT PHILOSOPHY */}
       <section className="mt-24 rounded-3xl bg-gray-100 p-8 md:p-12">
-        <span className="text-sm font-semibold tracking-wide text-blue-600 uppercase">
+        <span className="text-sm font-semibold uppercase tracking-wide text-blue-600">
           Project Philosophy
         </span>
 
-        <h2 className="text-3xl md:text-4xl font-bold tracking-tight mt-3">
+        <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-4xl">
           Build for usefulness, trust and scale.
         </h2>
 
-        <p className="text-lg text-gray-500 mt-5 leading-relaxed max-w-3xl">
+        <p className="mt-5 max-w-3xl text-lg leading-relaxed text-gray-500">
           The strongest AI systems combine thoughtful architecture with a clear
           understanding of people, data and business outcomes. Each project
           starts with the problem and is shaped around measurable value,
