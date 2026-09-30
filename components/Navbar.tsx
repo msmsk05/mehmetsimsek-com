@@ -7,6 +7,7 @@ import { useState } from "react";
 const navigation = [
   { name: "Home", href: "/" },
   { name: "About", href: "/about" },
+  { name: "Training", href: "/training" },
   { name: "Projects", href: "/projects" },
   { name: "Showcase", href: "/showcase" },
   { name: "Blog", href: "/blog" },

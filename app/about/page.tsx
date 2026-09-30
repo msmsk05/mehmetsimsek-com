@@ -129,13 +129,26 @@ export default function AboutPage() {
           </p>
         </div>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <div className="rounded-2xl border border-gray-200 p-8">
+          <Link
+            href="/training"
+            className="group rounded-2xl border border-gray-200 p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+          >
             <span className="text-sm font-semibold text-blue-600">01</span>
             <h3 className="mt-4 text-xl font-semibold">Training</h3>
             <p className="mt-3 leading-relaxed text-gray-500">
-              Practical technical training that helps teams understand and apply modern AI technologies.
+              Hands-on training in agentic AI, generative AI, Microsoft Azure,
+              Copilot and Google Cloud.
             </p>
-          </div>
+            <span className="mt-5 inline-flex items-center gap-2 font-semibold text-blue-600">
+              Explore training
+              <span
+                aria-hidden="true"
+                className="transition-transform duration-200 group-hover:translate-x-1"
+              >
+                →
+              </span>
+            </span>
+          </Link>
           <div className="rounded-2xl border border-gray-200 p-8">
             <span className="text-sm font-semibold text-blue-600">02</span>
             <h3 className="mt-4 text-xl font-semibold">Speaking</h3>

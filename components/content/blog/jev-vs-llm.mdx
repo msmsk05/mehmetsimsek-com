@@ -1,0 +1,1147 @@
+---
+title: "JEV vs LLM: Choosing Between Deterministic Logic and Generative Intelligence"
+description: "A practical guide to understanding when to use JEV-style rule engines, when to use Large Language Models, and how to combine them in production systems."
+date: "2026-09-27"
+category: "AI Architecture"
+tags:
+  - LLM
+  - Enterprise AI
+  - Rule Engines
+  - Agentic Systems
+  - AI Architecture
+featured: true
+---
+<br />
+As organizations accelerate AI adoption, one architectural mistake appears repeatedly:
+<br />
+> **Treating every problem as an LLM problem.**
+<br />
+Large Language Models are remarkably good at understanding language, extracting information, reasoning over unstructured context and generating human-friendly responses.
+<br />
+But they are not the right component for every decision.
+<br />
+Many business processes still require something much less exciting, but far more predictable:
+<br />
+**Deterministic logic.**
+<br />
+Eligibility checks. Authorization. Policy enforcement. Transaction limits. Compliance rules. Approval thresholds.
+<br />
+These are areas where a traditional rule-driven execution and validation system can be a better fit than an LLM.
+<br />
+For simplicity, I will call this a **JEV-style system** throughout this article.
+<br />
+> **Terminology note:** JEV is not a universally standardized industry term. In this article, JEV refers to a structured, deterministic execution and validation layer that evaluates explicit business rules and controls whether an action is permitted.
+<br />
+The interesting question, therefore, is not:
+<br />
+**JEV or LLM?**
+<br />
+It is:
+<br />
+> **Which component should own which responsibility?**
+<br />
+In many production systems, the strongest answer is **both**.
+<br />
+---
+<br />
+## The Production Problem
+<br />
+Imagine an enterprise customer support platform.
+<br />
+It needs to:
+<br />
+- Understand customer requests
+- Respond naturally
+- Enforce company policies
+- Validate compliance requirements
+- Authorize actions
+- Maintain audit trails
+- Operate at scale
+- Keep costs under control
+<br />
+Now consider this request:
+<br />
+> "I forgot my password, but I also changed my email address and no longer have access to the old one."
+<br />
+An LLM may be excellent at recognizing that the customer has an **account recovery problem involving a changed identity attribute**.
+<br />
+But should the LLM independently decide:
+<br />
+- Whether identity verification succeeded?
+- Whether account ownership has been established?
+- Whether regulatory requirements have been satisfied?
+- Whether the account's email address may be changed?
+- Whether a privileged recovery action should execute?
+<br />
+Usually, **no**.
+<br />
+Those decisions should be based on explicit policy and trusted system state.
+<br />
+This gives us a useful initial separation:
+<br />
+| Responsibility | JEV | LLM |
+| --- | :---: | :---: |
+| Business rule execution | ✅ | ❌ |
+| Natural language understanding | ❌ | ✅ |
+| Policy enforcement | ✅ | ❌ |
+| Content generation | ❌ | ✅ |
+| Deterministic authorization | ✅ | ❌ |
+| Reasoning over unstructured text | Limited | ✅ |
+| Audit trail | ✅ | Possible, but not sufficient alone |
+| Conversational interaction | Limited | ✅ |
+<br />
+This distinction becomes particularly important when an AI system progresses from **answering questions** to **taking actions**.
+<br />
+---
+<br />
+## What Is a JEV-Style System?
+<br />
+A JEV-style system executes explicitly defined rules against structured inputs.
+<br />
+A simplified rule might look like this:
+<br />
+```yaml
+IF:
+  customer_age >= 18
+  AND account_status == "ACTIVE"
+  AND verification_passed == true
+
+THEN:
+  permit_transaction
+```
+<br />
+Its important characteristics are:
+<br />
+- Deterministic execution
+- Explicit rules
+- Repeatable outcomes
+- Testability
+- Traceability
+- Controlled change management
+<br />
+Given the same rules and the same input state, the system should produce the same decision.
+<br />
+The key advantage is not simply that these systems are traditional.
+<br />
+It is that **predictability is sometimes a feature**.
+<br />
+For systems responsible for authorization, eligibility or policy enforcement, predictability may be one of the most important features they have.
+<br />
+---
+<br />
+## What Is an LLM?
+<br />
+A Large Language Model is a probabilistic model capable of generating output based on patterns learned during training and the context provided at inference time.
+<br />
+Ask an LLM:
+<br />
+```text
+Summarize this contract and identify its renewal,
+termination and notice clauses.
+```
+<br />
+and it can work through language that would be extremely difficult to represent as thousands of traditional rules.
+<br />
+LLMs are particularly effective when the input is:
+<br />
+- Ambiguous
+- Conversational
+- Unstructured
+- Semantically rich
+- Variable in format
+<br />
+That makes them excellent for tasks such as:
+<br />
+- Summarization
+- Information extraction
+- Classification
+- Intent detection
+- Conversational interfaces
+- Semantic search
+- Interpretation
+<br />
+But there is an important architectural distinction:
+<br />
+> **Understanding something is not the same as being authorized to decide what happens next.**
+<br />
+This distinction is fundamental when designing production AI systems.
+<br />
+---
+<br />
+## Two Different Execution Models
+<br />
+At a high level, deterministic systems and LLMs solve problems differently.
+<br />
+A deterministic execution flow looks approximately like this:
+<br />
+```text
+Structured Input
+       |
+       v
+   Rule Engine
+       |
+       v
+Policy Evaluation
+       |
+   +---+---+
+   |       |
+   v       v
+ Allow    Deny
+   |       |
+   +---+---+
+       |
+       v
+   Audit Log
+```
+<br />
+The important characteristic is that **the decision path is explicitly defined**.
+<br />
+An LLM execution flow looks different:
+<br />
+```text
+User / Document
+       |
+       v
+Context + Prompt
+       |
+       v
+      LLM
+       |
+       v
+Interpretation
+       |
+       v
+Structured Output
+or Generated Response
+```
+<br />
+The LLM handles uncertainty and language far better.
+<br />
+But the generated interpretation should not automatically become permission to perform a sensitive action.
+<br />
+That brings us to the architecture I prefer.
+<br />
+---
+<br />
+# The Hybrid Pattern
+<br />
+The simplest architecture might look like this:
+<br />
+```text
+User
+  |
+  v
+LLM
+  |
+  v
+Action
+```
+<br />
+It is attractive because it is easy to build.
+<br />
+It is also where problems begin once the LLM receives access to powerful business operations.
+<br />
+A stronger architecture separates interpretation from decision-making and execution.
+<br />
+![Hybrid architecture separating interpretation from decision-making and execution](/projects/jev-vs-llm/hybrid-architecture.png)
+<br />
+*A production architecture separates probabilistic interpretation from deterministic validation, authorization and business execution.*
+<br />
+Conceptually, the flow becomes:
+<br />
+```text
+User
+  |
+  v
+LLM
+Interpret / Extract
+  |
+  v
+Structured Request
+  |
+  v
+Schema Validation
+  |
+  v
+JEV / Policy Engine
+Validate / Decide / Authorize
+  |
+  v
+Business System
+Execute
+  |
+  v
+LLM
+Explain Result
+  |
+  v
+User
+```
+<br />
+The central idea is:
+<br />
+> **The LLM proposes an interpretation. The deterministic layer decides whether the resulting action is allowed.**
+<br />
+This separation lets each component perform the work it is best suited for.
+<br />
+---
+<br />
+# Why JEV Still Matters
+<br />
+## 1. Deterministic Behavior
+<br />
+Suppose a policy states:
+<br />
+```text
+Order age <= 30 days
+AND
+Item status = damaged
+AND
+Refund eligibility = true
+
+→ Refund permitted
+```
+<br />
+The business does not normally want the result to change because a model interpreted the policy differently during another execution.
+<br />
+It wants:
+<br />
+```text
+Same facts
++
+Same rule version
+=
+Same decision
+```
+<br />
+That property is extremely valuable for policy-driven systems.
+<br />
+---
+<br />
+## 2. Auditability
+<br />
+Imagine investigating why a transaction was rejected.
+<br />
+A deterministic system can produce an execution record such as:
+<br />
+```text
+Decision: DENIED
+Rule: ACCOUNT_AGE_027
+Reason: Account age < 30 days
+Rule version: 4.3
+Timestamp: 2026-09-27T14:31:22Z
+```
+<br />
+That is considerably more useful operationally than:
+<br />
+> "The model determined that the transaction appeared risky."
+<br />
+For important decisions, we want the system to tell us:
+<br />
+- Which policy was applied
+- Which rule was triggered
+- Which facts were evaluated
+- Which version of the rules was active
+- What decision was produced
+<br />
+That information matters for debugging, governance and auditability.
+<br />
+---
+<br />
+## 3. Efficient Execution
+<br />
+Simple rules can usually be evaluated without invoking a generative model.
+<br />
+If something can reliably be expressed as:
+<br />
+```python
+if customer.age >= 18:
+    ...
+```
+<br />
+we probably do not need an LLM to determine the answer.
+<br />
+This leads to a useful architecture principle:
+<br />
+> **Don't spend probabilistic compute on deterministic work.**
+<br />
+LLMs should be used where their language and reasoning capabilities provide meaningful value.
+<br />
+---
+<br />
+## 4. Explicit Policy Control
+<br />
+Rules are visible.
+<br />
+Rules can be:
+<br />
+- Reviewed
+- Versioned
+- Unit tested
+- Approved
+- Deployed
+- Monitored
+- Rolled back
+<br />
+This makes change management easier when the underlying business requirement is explicit.
+<br />
+---
+<br />
+# Where JEV Falls Short
+<br />
+The strengths of rule engines are also their limitation.
+<br />
+They require the world to be represented in terms the rules understand.
+<br />
+Consider:
+<br />
+```text
+IF message contains "refund"
+THEN route_to_refund_process
+```
+<br />
+It works for:
+<br />
+> "I want a refund."
+<br />
+But what about:
+<br />
+> "The product arrived broken. Can I get my money back?"
+<br />
+Or:
+<br />
+> "I don't want another one. Please return what I paid."
+<br />
+Maintaining every possible linguistic variation as a rule quickly becomes impractical.
+<br />
+This is precisely the kind of ambiguity where an LLM provides value.
+<br />
+---
+<br />
+## Rule Explosion
+<br />
+Complex rule ecosystems can also become difficult to manage.
+<br />
+Over time, you may end up with:
+<br />
+```text
+Rule 17 depends on Rule 6
+Rule 38 overrides Rule 17
+Rule 92 applies only when Rule 41 is false
+...
+```
+<br />
+At that point, determinism alone does not guarantee maintainability.
+<br />
+Good rule architecture still requires:
+<br />
+- Modularity
+- Versioning
+- Dependency management
+- Automated testing
+- Conflict detection
+- Policy ownership
+<br />
+Deterministic does not automatically mean simple.
+<br />
+---
+<br />
+# Where LLMs Excel
+<br />
+## 1. Language Understanding
+<br />
+Consider:
+<br />
+> "The screen was already cracked when I opened the package."
+<br />
+An LLM might translate that into structured information:
+<br />
+```json
+{
+  "intent": "damage_claim",
+  "damage_type": "physical",
+  "reported_condition": "damaged_on_arrival"
+}
+```
+<br />
+That translation from **human language to machine-understandable structure** is extremely valuable.
+<br />
+The resulting structured data can then be passed into conventional validation and business logic.
+<br />
+---
+<br />
+## 2. Information Extraction
+<br />
+Enterprise data frequently hides inside:
+<br />
+- PDFs
+- Emails
+- Support tickets
+- Contracts
+- Reports
+- Meeting notes
+- Free-text forms
+<br />
+An LLM can transform that information into structured fields.
+<br />
+For example:
+<br />
+```json
+{
+  "invoice_number": "INV-2026-1842",
+  "due_date": "2026-10-15",
+  "currency": "EUR",
+  "amount": 4750
+}
+```
+<br />
+The result can then be validated by conventional software before it enters a downstream workflow.
+<br />
+---
+<br />
+## 3. Natural Interaction
+<br />
+Traditional software often makes humans speak the language of machines:
+<br />
+```text
+Press 1 for orders
+Press 2 for returns
+Press 3 for billing
+```
+<br />
+LLMs allow machines to understand the language of humans:
+<br />
+> "I received the wrong product and want to replace it before Friday."
+<br />
+That is a significant improvement in user experience.
+<br />
+---
+<br />
+## 4. Handling Novel Variations
+<br />
+A deterministic system needs anticipated paths.
+<br />
+An LLM can work with requests such as:
+<br />
+> "Explain the main risks in this financial report as if you were briefing a non-technical executive."
+<br />
+Trying to create explicit rules for every possible variation of that request would defeat the purpose.
+<br />
+---
+<br />
+# Where LLMs Fall Short
+<br />
+## Hallucination and Confabulation
+<br />
+An LLM might tell a customer:
+<br />
+> "Your policy allows returns within 90 days."
+<br />
+while the authoritative policy actually says **30 days**.
+<br />
+Retrieval, grounding, structured output, validation and better prompting can reduce this risk.
+<br />
+They do not transform a generative model into a deterministic policy engine.
+<br />
+This matters whenever generated information can trigger meaningful business consequences.
+<br />
+---
+<br />
+## Probabilistic Behavior
+<br />
+LLMs generate rather than execute traditional business rules.
+<br />
+Even when models are configured for highly consistent output, I would avoid building a critical architecture around the assumption:
+<br />
+> "The model will always make exactly the same policy decision."
+<br />
+If reproducibility is a hard requirement, enforce the relevant policy outside the LLM.
+<br />
+---
+<br />
+## Cost and Latency
+<br />
+Every model invocation introduces some combination of:
+<br />
+- Inference cost
+- Token usage
+- Network latency
+- Model latency
+- Capacity requirements
+<br />
+That does not mean LLMs are inherently too expensive.
+<br />
+It means they should be used **where their capabilities add value**.
+<br />
+Checking:
+<br />
+```text
+amount < credit_limit
+```
+<br />
+is usually not one of those places.
+<br />
+---
+<br />
+# Real-World Use Cases
+<br />
+## Scenario 1: Customer Support
+<br />
+A customer says:
+<br />
+> "My phone arrived with a broken screen and I want my money back."
+<br />
+The LLM interprets the request:
+<br />
+```json
+{
+  "intent": "refund_request",
+  "reason": "damaged_on_arrival"
+}
+```
+<br />
+The JEV or policy layer evaluates:
+<br />
+```text
+Order exists?
+Customer owns order?
+Return window open?
+Item eligible?
+Required verification complete?
+```
+<br />
+It might then return:
+<br />
+```json
+{
+  "decision": "approved",
+  "rule": "DAMAGED_ITEM_REFUND_V3"
+}
+```
+<br />
+The LLM can communicate the result:
+<br />
+> Your refund request has been approved. You will receive confirmation when processing begins.
+<br />
+The model handles interpretation and communication.
+<br />
+**The policy engine owns the decision.**
+<br />
+---
+<br />
+## Scenario 2: Insurance Claims
+<br />
+The LLM extracts information from a claim and supporting documents:
+<br />
+- Policy number
+- Incident date
+- Loss type
+- Claim description
+- Supporting evidence
+<br />
+The deterministic layer evaluates:
+<br />
+- Was the policy active?
+- Is this loss covered?
+- Does the deductible apply?
+- Are mandatory fields present?
+- Does the claim require manual review?
+<br />
+The LLM can then help explain the result to the customer or claims handler.
+<br />
+The architecture combines the strengths of both technologies without requiring either component to perform every responsibility.
+<br />
+---
+<br />
+## Scenario 3: Enterprise Search
+<br />
+A user asks:
+<br />
+> "What changed in our travel policy for European employees?"
+<br />
+The LLM is useful for understanding the question, retrieving relevant information and synthesizing a response.
+<br />
+But another layer should determine:
+<br />
+```text
+Who is the user?
+Which documents may they access?
+Which regions may they query?
+Which sensitivity labels apply?
+```
+<br />
+This distinction matters:
+<br />
+> **The LLM can help determine what information the user wants. It should not be the ultimate authority on whether the user is allowed to see it.**
+<br />
+Authorization belongs outside the generative layer.
+<br />
+---
+<br />
+# From Chatbots to Agents
+<br />
+This separation becomes even more important with **agentic systems**.
+<br />
+A chatbot primarily generates information.
+<br />
+An agent may also propose or initiate **actions** through tools.
+<br />
+An agent might attempt to:
+<br />
+- Issue a refund
+- Update a CRM record
+- Create a support ticket
+- Modify an account
+- Query internal systems
+- Send an email
+- Start a business workflow
+<br />
+That means the architecture must distinguish between:
+<br />
+```text
+What the model proposes
+```
+<br />
+and:
+<br />
+```text
+What the system permits
+```
+<br />
+![Agent policy control layer deciding whether a proposed action is executed, denied or escalated](/projects/jev-vs-llm/agent-policy-control.png)
+<br />
+*The agent proposes an action, while the policy layer determines whether the action may be executed, denied or escalated for human review.*
+<br />
+A useful pattern is:
+<br />
+```text
+LLM / Agent
+     |
+     | Proposes action
+     v
+Policy Engine
+     |
+ +---+-----------+
+ |       |       |
+ v       v       v
+ALLOW   DENY  ESCALATE
+ |               |
+ v               v
+Tool/API       Human
+ |
+ v
+Audit
+```
+<br />
+Or put more simply:
+<br />
+> **The agent can propose. The policy layer disposes.**
+<br />
+This separation becomes increasingly valuable as an agent gains access to more powerful tools.
+<br />
+---
+<br />
+# Example: Refund Agent
+<br />
+Suppose an AI agent determines:
+<br />
+```json
+{
+  "action": "issue_refund",
+  "order_id": "12345",
+  "reason": "damaged_item"
+}
+```
+<br />
+That should be treated as an **action proposal**, not an authorization.
+<br />
+The deterministic layer receives trusted system data:
+<br />
+```json
+{
+  "order_age_days": 12,
+  "item_status": "damaged",
+  "payment_status": "paid",
+  "customer_verified": true
+}
+```
+<br />
+It can then evaluate the actual policy:
+<br />
+```python
+approve_refund = (
+    order_age_days <= 30
+    and item_status == "damaged"
+    and payment_status == "paid"
+    and customer_verified
+)
+```
+<br />
+Only after approval does the application call the refund service.
+<br />
+The model can then communicate the result:
+<br />
+```text
+Your refund has been approved and submitted for processing.
+```
+<br />
+Notice what happened.
+<br />
+**The LLM interpreted the request.**
+<br />
+**The policy layer made the decision.**
+<br />
+**The business service performed the transaction.**
+<br />
+**The LLM communicated the outcome.**
+<br />
+That separation is much safer than giving the model unrestricted control over all four responsibilities.
+<br />
+---
+<br />
+# Production Hardening
+<br />
+A hybrid architecture does not automatically become production-ready.
+<br />
+Several additional controls matter.
+<br />
+## Structured Interfaces
+<br />
+Prefer:
+<br />
+```text
+LLM
+ |
+ v
+Structured JSON
+ |
+ v
+Schema Validation
+ |
+ v
+Policy Engine
+```
+<br />
+over:
+<br />
+```text
+LLM
+ |
+ v
+Free Text
+ |
+ v
+Business Action
+```
+<br />
+Contracts between probabilistic and deterministic components should be explicit.
+<br />
+For example:
+<br />
+```json
+{
+  "intent": "refund_request",
+  "order_id": "12345",
+  "reason": "damaged_item"
+}
+```
+<br />
+Before this reaches the policy engine, validate:
+<br />
+- Required fields
+- Allowed values
+- Data types
+- Identifiers
+- Permissions
+<br />
+An LLM output should be treated as **untrusted input until validated**.
+<br />
+---
+<br />
+## Authorization
+<br />
+Never rely solely on an LLM to enforce:
+<br />
+- User permissions
+- Authentication
+- Transaction limits
+- Sensitive-data access
+- Mandatory compliance controls
+<br />
+Use conventional security and policy mechanisms for these responsibilities.
+<br />
+The LLM can request an operation.
+<br />
+It should not automatically acquire permission to perform that operation simply because it requested it.
+<br />
+---
+<br />
+## Observability
+<br />
+Track both sides of the architecture.
+<br />
+For the LLM layer, useful measurements include:
+<br />
+- Latency
+- Token consumption
+- Extraction accuracy
+- Tool-call failures
+- Groundedness
+- Escalation rate
+<br />
+For the deterministic layer, useful measurements include:
+<br />
+- Rules triggered
+- Allow/deny ratio
+- Execution latency
+- Validation failures
+- Rule conflicts
+- Policy version
+<br />
+End-to-end measurements should include:
+<br />
+- Task success
+- Business outcome
+- Human escalation
+- Unauthorized action attempts
+- Cost per successful task
+<br />
+Observability should tell us not simply whether the model answered, but **whether the overall system behaved correctly**.
+<br />
+---
+<br />
+## Version Everything
+<br />
+Production AI systems involve considerably more than model versions.
+<br />
+Version:
+<br />
+```text
+Model
+Prompt
+System Instructions
+Tools
+Schemas
+Rules
+Policies
+Knowledge Sources
+Evaluations
+```
+<br />
+Then an audit trail can tell us:
+<br />
+```text
+Request: 78451
+Model: model-v3
+Prompt: support-agent-v12
+Policy: returns-v7.2
+Rule: damaged-item-14
+Decision: APPROVED
+Tool: refund-api-v3
+```
+<br />
+That is much closer to production-grade AI engineering than simply logging a conversation.
+<br />
+---
+<br />
+## Human Escalation Is Part of the Architecture
+<br />
+There is another possible outcome besides **ALLOW** and **DENY**:
+<br />
+```text
+ALLOW
+DENY
+ESCALATE
+```
+<br />
+For example:
+<br />
+```text
+Confidence insufficient?
+Policy conflict?
+Missing documents?
+Transaction above threshold?
+Unusual account state?
+
+→ HUMAN REVIEW
+```
+<br />
+A good architecture does not force automation where uncertainty is too high.
+<br />
+Sometimes the safest automated decision is:
+<br />
+> **Don't decide. Escalate.**
+<br />
+Human review is not necessarily a failure of automation.
+<br />
+In high-impact systems, human review can be an intentional part of the control architecture.
+<br />
+---
+<br />
+# When Should You Use JEV?
+<br />
+Choose deterministic execution when the requirement sounds like:
+<br />
+> **"Decide whether this is permitted according to explicit rules."**
+<br />
+Typical characteristics include:
+<br />
+- ✅ Deterministic outcomes
+- ✅ Policy enforcement
+- ✅ Auditability
+- ✅ Explicit business logic
+- ✅ Reproducibility
+- ✅ Authorization controls
+<br />
+Examples include:
+<br />
+- Eligibility checks
+- Transaction limits
+- Identity verification workflows
+- Policy enforcement
+- Approval routing
+- Tax calculations
+- Regulatory checks
+<br />
+---
+<br />
+# When Should You Use an LLM?
+<br />
+Choose an LLM when the requirement sounds like:
+<br />
+> **"Understand, extract, summarize, reason about or communicate this information."**
+<br />
+Typical characteristics include:
+<br />
+- ✅ Natural language understanding
+- ✅ Summarization
+- ✅ Semantic search
+- ✅ Information extraction
+- ✅ Conversational interaction
+- ✅ Handling unstructured input
+<br />
+Examples include:
+<br />
+- Customer support assistants
+- Enterprise search
+- Document intelligence
+- Contract analysis
+- Meeting summaries
+- Knowledge assistants
+- Intent classification
+<br />
+---
+<br />
+# When Should You Use Both?
+<br />
+Very often.
+<br />
+The most interesting enterprise workloads contain **both uncertainty and rules**.
+<br />
+A practical separation of responsibility looks like this:
+<br />
+| Layer | Primary Responsibility |
+| --- | --- |
+| LLM | Understand |
+| Retrieval | Find relevant knowledge |
+| Structured Schema | Normalize |
+| JEV / Policy Engine | Decide |
+| Authorization | Permit |
+| Business API | Execute |
+| LLM | Explain |
+| Observability | Measure |
+| Audit System | Record |
+| Human | Resolve exceptions |
+<br />
+This is not about limiting AI.
+<br />
+It is about placing AI where it provides the greatest advantage.
+<br />
+---
+<br />
+# A Simple Decision Framework
+<br />
+When designing a new capability, I find it useful to ask a series of questions.
+<br />
+## 1. Is the input primarily unstructured?
+<br />
+If yes, an LLM may be useful.
+<br />
+## 2. Does the task require interpretation or semantic understanding?
+<br />
+If yes, consider an LLM.
+<br />
+## 3. Is there an explicit business rule that determines the outcome?
+<br />
+If yes, implement that rule deterministically.
+<br />
+## 4. Must identical facts produce the same policy decision?
+<br />
+If yes, keep that decision outside the LLM.
+<br />
+## 5. Does the action affect money, permissions, sensitive information, compliance or another important business state?
+<br />
+If yes, introduce deterministic authorization before execution.
+<br />
+## 6. Is the situation ambiguous even after validation?
+<br />
+Escalate instead of guessing.
+<br />
+In shorthand:
+<br />
+```text
+Need to understand?  → LLM
+Need to decide?      → Rules
+Need to authorize?   → Policy
+Need to execute?     → Business API
+Need to explain?     → LLM
+Not sure?            → Human
+```
+<br />
+This framework is intentionally simple.
+<br />
+The goal is not to determine which technology is more sophisticated.
+<br />
+The goal is to assign each responsibility to the component best suited to perform it.
+<br />
+---
+<br />
+# Final Thoughts
+<br />
+The **JEV vs LLM** debate is based on a false choice.
+<br />
+The two approaches solve fundamentally different parts of the problem.
+<br />
+**LLMs are powerful interfaces to ambiguity.**
+<br />
+They can turn human language, documents, conversations and incomplete context into useful structured understanding.
+<br />
+**Deterministic systems are powerful interfaces to policy.**
+<br />
+They turn trusted facts and explicit rules into repeatable decisions.
+<br />
+So if the requirement is:
+<br />
+> **"Tell me what this means."**
+<br />
+Use an LLM.
+<br />
+If the requirement is:
+<br />
+> **"Determine whether this is allowed."**
+<br />
+Use deterministic policy evaluation.
+<br />
+And if the requirement is:
+<br />
+> **"Understand what the user wants, determine whether it is allowed, execute it and explain what happened."**
+<br />
+Use both.
+<br />
+For me, the production pattern can be summarized in one line:
+<br />
+> **LLMs interpret. Rules decide. Systems execute. Humans handle the exceptions.**
+<br />
+That separation gives us something much more valuable than simply an "AI-powered" application.
+<br />
+It gives us an architecture in which **generative intelligence and deterministic control reinforce each other instead of competing for the same responsibility**.

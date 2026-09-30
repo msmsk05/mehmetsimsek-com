@@ -1,0 +1,1233 @@
+---
+title: "LoRA and QLoRA: The Practical Guide to Efficient LLM Fine-Tuning"
+description: "A practical guide to LoRA and QLoRA, how parameter-efficient fine-tuning works, when to use it instead of RAG, and what to consider before deploying fine-tuned LLMs in production."
+date: "2026-09-27"
+category: "AI Engineering"
+tags:
+  - LoRA
+  - QLoRA
+  - LLM Fine-Tuning
+  - PEFT
+  - AI Engineering
+featured: true
+---
+<br />
+Fine-tuning Large Language Models has traditionally been expensive.
+<br />
+Updating every parameter of a model with billions of weights requires substantial GPU memory, training compute and storage.
+<br />
+And the model weights are only part of the problem.
+<br />
+Training also requires memory for gradients, optimizer state and activations.
+<br />
+For many teams, full fine-tuning is therefore unnecessary or impractical.
+<br />
+This is where **LoRA (Low-Rank Adaptation)** and **QLoRA (Quantized Low-Rank Adaptation)** become interesting.
+<br />
+Instead of updating the entire foundation model, these techniques allow us to adapt a model by training a much smaller set of parameters.
+<br />
+The result can be dramatically lower training requirements while preserving much of the capability of the original model.
+<br />
+But efficient fine-tuning introduces another question:
+<br />
+> **Should we fine-tune the model at all?**
+<br />
+In production systems, many problems that initially look like fine-tuning problems are actually better solved with prompting, retrieval or conventional application logic.
+<br />
+This article explores:
+<br />
+- How LoRA works
+- How QLoRA extends LoRA
+- What actually gets trained
+- Which LoRA parameters matter
+- How LoRA compares with QLoRA and full fine-tuning
+- When to use RAG instead
+- How to evaluate a fine-tuned model
+- What production teams should monitor after deployment
+<br />
+The goal is not simply to make fine-tuning cheaper.
+<br />
+The goal is to understand **when model adaptation is the right engineering decision**.
+<br />
+---
+<br />
+## The Production Problem
+<br />
+Imagine we are building an AI assistant for a financial services company.
+<br />
+The base model is already capable of answering general questions.
+<br />
+But the application requires more specialized behavior:
+<br />
+- Company-specific output structures
+- Consistent classification labels
+- Regulatory writing conventions
+- Structured extraction
+- Internal workflow terminology
+- Reliable tool-call formats
+<br />
+At first, it may seem that the model needs to be fine-tuned.
+<br />
+But there are several possible approaches.
+<br />
+| Approach | Best Suited For | Training Required | Operational Complexity |
+| --- | --- | --- | --- |
+| Prompt Engineering | Instructions, examples and simple behavior changes | No | Low |
+| RAG | Current or private knowledge | No | Medium |
+| LoRA / QLoRA | Stable behavior and task specialization | Yes | Medium |
+| Full Fine-Tuning | Deep model adaptation when PEFT is insufficient | Yes | High |
+<br />
+The important point is:
+<br />
+> **Fine-tuning should not automatically be the first solution.**
+<br />
+If prompting already produces reliable behavior, additional training introduces unnecessary complexity.
+<br />
+If the problem is access to current company knowledge, RAG may be the better architecture.
+<br />
+Fine-tuning becomes interesting when we need to change **how the model behaves**, rather than simply give the model access to more information.
+<br />
+---
+<br />
+# What Is LoRA?
+<br />
+**LoRA**, or Low-Rank Adaptation, is a parameter-efficient fine-tuning technique.
+<br />
+Instead of modifying all pretrained model weights, LoRA keeps the original weights frozen and learns small additional matrices.
+<br />
+Consider a pretrained weight matrix:
+<br />
+```text
+W
+```
+<br />
+Traditional fine-tuning updates this matrix directly.
+<br />
+Conceptually:
+<br />
+```text
+W' = W + ΔW
+```
+<br />
+LoRA represents the update using two much smaller matrices.
+<br />
+A common notation is:
+<br />
+```text
+ΔW = B × A
+```
+<br />
+where the intermediate dimension is controlled by a small rank:
+<br />
+```text
+r << original model dimensions
+```
+<br />
+The resulting computation becomes conceptually:
+<br />
+```text
+W' = W + B × A
+```
+<br />
+The important distinction is:
+<br />
+```text
+W       → Frozen
+A and B → Trainable
+```
+<br />
+The foundation model therefore remains largely unchanged.
+<br />
+Training concentrates on the relatively small adapter parameters.
+<br />
+/projects/lora-qlora/lora-architecture.png
+<br />
+*LoRA freezes the pretrained model weights and learns a low-rank update through small trainable adapter matrices.*
+<br />
+This has an important operational consequence.
+<br />
+Instead of storing an entirely separate copy of a fine-tuned foundation model for every task, we can store relatively small adapters associated with the same base model.
+<br />
+---
+<br />
+## Why Does Low Rank Help?
+<br />
+The key idea behind LoRA is that useful task adaptation may not require independently changing every element of a large model weight matrix.
+<br />
+Instead, the required update can often be represented effectively in a lower-dimensional form.
+<br />
+Suppose a model contains billions of parameters.
+<br />
+Full fine-tuning makes a very large number of those parameters trainable.
+<br />
+LoRA instead introduces much smaller matrices whose size depends primarily on the selected rank and the dimensions of the layers being adapted.
+<br />
+This can reduce:
+<br />
+- Trainable parameter count
+- Optimizer-state memory
+- Gradient memory
+- Checkpoint size
+- Storage per specialization
+<br />
+The exact savings depend on:
+<br />
+- Model architecture
+- LoRA rank
+- Target modules
+- Sequence length
+- Batch size
+- Optimizer
+- Training precision
+- Gradient checkpointing
+<br />
+This is why statements such as:
+<br />
+```text
+LoRA always trains 0.11% of the model
+```
+<br />
+should be treated carefully.
+<br />
+The actual percentage depends on the configuration.
+<br />
+The important idea is:
+<br />
+> **LoRA changes the economics of fine-tuning by making only a small set of additional parameters trainable.**
+<br />
+---
+<br />
+# Where Are LoRA Adapters Applied?
+<br />
+Transformer models contain several linear projections.
+<br />
+Attention layers commonly include projections associated with:
+<br />
+```text
+Q → Query
+K → Key
+V → Value
+O → Output
+```
+<br />
+LoRA adapters can be attached to some or all of these projections depending on the model architecture and training objective.
+<br />
+Adapters may also be applied to additional linear layers such as components of the feed-forward or MLP blocks.
+<br />
+There is therefore no universal rule that:
+<br />
+```text
+LoRA = q_proj + v_proj
+```
+<br />
+That is one possible configuration.
+<br />
+The right target modules should be chosen based on:
+<br />
+- Model architecture
+- Task
+- Available memory
+- Training data
+- Evaluation results
+<br />
+This becomes important when comparing examples from different models because module names are architecture-specific.
+<br />
+---
+<br />
+# Example LoRA Configuration
+<br />
+A simplified configuration using PEFT may look like:
+<br />
+```python
+from peft import LoraConfig, get_peft_model
+
+lora_config = LoraConfig(
+    r=16,
+    lora_alpha=32,
+    target_modules=[
+        "q_proj",
+        "v_proj",
+    ],
+    lora_dropout=0.05,
+    bias="none",
+    task_type="CAUSAL_LM",
+)
+
+model = get_peft_model(
+    model,
+    lora_config,
+)
+```
+<br />
+We can inspect the number of trainable parameters with:
+<br />
+```python
+model.print_trainable_parameters()
+```
+<br />
+The exact output depends on the base model and LoRA configuration.
+<br />
+The important difference should look conceptually like:
+<br />
+```text
+Trainable parameters: small subset
+Total parameters: entire foundation model
+```
+<br />
+Only the configured adapter parameters participate in training.
+<br />
+---
+<br />
+# Understanding the Main LoRA Parameters
+<br />
+## Rank
+<br />
+The rank is usually represented by:
+<br />
+```python
+r = 16
+```
+<br />
+Rank determines the capacity of the low-rank update.
+<br />
+Common experiments may test values such as:
+<br />
+```text
+8
+16
+32
+64
+```
+<br />
+Increasing rank creates more trainable parameters and gives the adapter more representational capacity.
+<br />
+But larger is not automatically better.
+<br />
+Higher rank also increases:
+<br />
+- Training memory
+- Adapter size
+- Compute
+- Potential for overfitting
+<br />
+Instead of asking:
+<br />
+> "What is the best LoRA rank?"
+<br />
+a better question is:
+<br />
+> **What is the smallest rank that reaches the required evaluation quality?**
+<br />
+That turns rank selection into an empirical optimization problem.
+<br />
+---
+<br />
+## LoRA Alpha
+<br />
+Another important parameter is:
+<br />
+```python
+lora_alpha = 32
+```
+<br />
+Alpha participates in scaling the LoRA update.
+<br />
+Its effect should therefore be considered together with the rank rather than treating alpha as an independent strength setting.
+<br />
+Different libraries and LoRA variants may use different scaling conventions.
+<br />
+The practical approach is:
+<br />
+- Start from a known-good baseline
+- Keep experiments controlled
+- Change one important variable at a time
+- Evaluate task performance
+<br />
+---
+<br />
+## LoRA Dropout
+<br />
+LoRA configurations can also apply dropout:
+<br />
+```python
+lora_dropout = 0.05
+```
+<br />
+Dropout can provide regularization during training.
+<br />
+Whether it helps depends on the task, dataset and training regime.
+<br />
+Small datasets in particular require careful evaluation for overfitting.
+<br />
+---
+<br />
+# What Is QLoRA?
+<br />
+**QLoRA**, or Quantized Low-Rank Adaptation, combines low-rank adaptation with a quantized base model during fine-tuning.
+<br />
+The important distinction is:
+<br />
+> **QLoRA does not normally fine-tune the 4-bit base weights themselves.**
+<br />
+The pretrained model is stored in quantized form and remains frozen, while gradients are propagated into the trainable LoRA adapters.
+<br />
+Conceptually:
+<br />
+```text
+Base Model
+4-bit quantized
+Frozen
+
+        +
+
+LoRA Adapters
+Trainable
+```
+<br />
+This reduces the memory required to keep the large base model available during training.
+<br />
+That makes fine-tuning significantly larger models possible on more constrained hardware.
+<br />
+---
+<br />
+# How QLoRA Reduces Training Memory
+<br />
+The original QLoRA approach introduced several techniques that work together.
+<br />
+## 1. 4-Bit NormalFloat
+<br />
+The frozen pretrained weights are stored using a 4-bit representation known as **NF4**.
+<br />
+Conceptually:
+<br />
+```text
+Higher-precision base weights
+          ↓
+4-bit quantized storage
+```
+<br />
+The purpose is to reduce the memory footprint of the frozen base model.
+<br />
+The numerical precision used during computation should not be confused with the storage precision of the quantized weights.
+<br />
+---
+<br />
+## 2. Double Quantization
+<br />
+Quantization itself requires additional scaling information.
+<br />
+Double quantization reduces some of this overhead by also quantizing the quantization constants.
+<br />
+The objective is straightforward:
+<br />
+```text
+Quantize model weights
+        +
+Reduce quantization metadata
+        =
+Lower memory footprint
+```
+<br />
+---
+<br />
+## 3. Paged Optimizers
+<br />
+Training memory does not remain perfectly constant.
+<br />
+Certain workloads can create temporary memory pressure.
+<br />
+QLoRA introduced paged optimizers to help manage memory spikes during training.
+<br />
+The combination of these techniques made it possible to fine-tune much larger models than would otherwise fit under equivalent hardware constraints.
+<br />
+---
+<br />
+# A Simplified QLoRA Configuration
+<br />
+A typical setup using Transformers and bitsandbytes may begin with a quantization configuration.
+<br />
+```python
+import torch
+
+from transformers import (
+    AutoModelForCausalLM,
+    BitsAndBytesConfig,
+)
+
+bnb_config = BitsAndBytesConfig(
+    load_in_4bit=True,
+    bnb_4bit_quant_type="nf4",
+    bnb_4bit_compute_dtype=torch.bfloat16,
+    bnb_4bit_use_double_quant=True,
+)
+
+model = AutoModelForCausalLM.from_pretrained(
+    model_name,
+    quantization_config=bnb_config,
+    device_map="auto",
+)
+```
+<br />
+LoRA adapters are then added to the model using an appropriate PEFT configuration.
+<br />
+Conceptually:
+<br />
+```text
+4-bit frozen base model
+          +
+trainable LoRA adapters
+          =
+QLoRA fine-tuning
+```
+<br />
+A real training pipeline requires additional preparation, including dataset formatting, training arguments, evaluation and model-specific preparation for quantized training.
+<br />
+The example above should therefore be understood as an architectural example rather than a complete production training pipeline.
+<br />
+---
+<br />
+# Full Fine-Tuning vs LoRA vs QLoRA
+<br />
+The three approaches solve the same general adaptation problem with very different resource trade-offs.
+<br />
+/projects/lora-qlora/full-vs-lora-vs-qlora.png
+<br />
+*Full fine-tuning updates the base model, LoRA freezes the base model and trains adapters, while QLoRA additionally keeps the frozen base model in a low-bit representation during training.*
+<br />
+A practical comparison looks like:
+<br />
+| Characteristic | Full Fine-Tuning | LoRA | QLoRA |
+| --- | --- | --- | --- |
+| Base weights | Trainable | Frozen | Frozen and quantized |
+| Adapter parameters | No | Yes | Yes |
+| Training memory | Highest | Lower | Usually lowest |
+| Storage per specialization | Large | Small adapter | Small adapter |
+| Training complexity | High | Moderate | Moderate |
+| Quantization required | No | No | Yes |
+| Best fit | Deep adaptation | Efficient adaptation | Memory-constrained adaptation |
+<br />
+It is tempting to summarize this as:
+<br />
+```text
+QLoRA > LoRA > Full Fine-Tuning
+```
+<br />
+But that would be misleading.
+<br />
+There is no universally best fine-tuning strategy.
+<br />
+The correct method depends on:
+<br />
+- Model size
+- Hardware
+- Dataset
+- Task difficulty
+- Latency requirements
+- Training budget
+- Deployment architecture
+- Evaluation results
+<br />
+Instead of choosing by popularity, choose by measured requirements.
+<br />
+---
+<br />
+# Why Simple Memory Tables Can Be Misleading
+<br />
+You will often see calculations such as:
+<br />
+```text
+13B × 2 bytes = ~26 GB
+13B × 0.5 bytes = ~6.5 GB
+```
+<br />
+These calculations can help explain the theoretical storage requirement of model weights.
+<br />
+But they are **not complete training-memory estimates**.
+<br />
+Actual training memory can also include:
+<br />
+- Quantization metadata
+- Trainable adapters
+- Gradients
+- Optimizer states
+- Activations
+- CUDA overhead
+- Temporary buffers
+<br />
+Memory consumption also changes with:
+<br />
+- Batch size
+- Sequence length
+- Gradient accumulation
+- Gradient checkpointing
+- Attention implementation
+- Optimizer
+- Model architecture
+<br />
+For production planning, benchmark the actual model and configuration.
+<br />
+Do not provision infrastructure using weight-size arithmetic alone.
+<br />
+---
+<br />
+# LoRA vs QLoRA: How Should You Choose?
+<br />
+LoRA may make sense when:
+<br />
+- The model comfortably fits in available GPU memory
+- Training throughput matters
+- Quantized training offers little practical benefit
+- The infrastructure already supports the required model size
+- Evaluation shows LoRA performing better for the target workload
+<br />
+QLoRA may make sense when:
+<br />
+- Base-model memory is the primary constraint
+- We want to adapt a larger model on limited hardware
+- Lower training infrastructure cost matters
+- We are experimenting with multiple model sizes
+- The additional quantized-training complexity is acceptable
+<br />
+The correct decision is not:
+<br />
+```text
+Can I use QLoRA?
+```
+<br />
+It is:
+<br />
+> **Which approach reaches the required quality at an acceptable cost?**
+<br />
+That question should be answered through evaluation.
+<br />
+---
+<br />
+# LoRA vs RAG: The More Important Decision
+<br />
+The most important fine-tuning decision often happens **before choosing LoRA or QLoRA**.
+<br />
+We need to determine whether fine-tuning is the correct solution at all.
+<br />
+Consider an application that needs to answer questions about company policies.
+<br />
+The policies change regularly.
+<br />
+We could fine-tune examples containing:
+<br />
+```text
+Travel policy version 14
+Refund policy version 8
+Security procedure version 21
+```
+<br />
+But when those documents change, the model does not automatically change with them.
+<br />
+A retrieval system allows the application to fetch current sources at runtime.
+<br />
+This leads to a useful distinction.
+<br />
+### Use RAG primarily for:
+<br />
+- Current information
+- Private documents
+- Frequently changing knowledge
+- Knowledge bases
+- Policies
+- Product documentation
+- Source-grounded answers
+<br />
+### Use fine-tuning primarily for:
+<br />
+- Stable behavior
+- Output formatting
+- Classification behavior
+- Structured extraction
+- Specialized task patterns
+- Domain-specific communication style
+- Tool-use patterns
+<br />
+This is not an absolute rule.
+<br />
+Fine-tuning can influence factual behavior, and retrieval systems can influence model behavior through context.
+<br />
+But as an architecture heuristic:
+<br />
+> **RAG changes what information the model can access at inference time. Fine-tuning changes how the model behaves.**
+<br />
+That distinction can prevent a great deal of unnecessary training.
+<br />
+---
+<br />
+# Prompting vs RAG vs LoRA or QLoRA
+<br />
+A useful production decision process looks like this:
+<br />
+/projects/lora-qlora/finetuning-decision-framework.png
+<br />
+*Start with the business requirement. Use prompting when instructions are sufficient, RAG for current knowledge, LoRA or QLoRA for stable behavioral adaptation, and combine retrieval with fine-tuning when both are required.*
+<br />
+The decision can be simplified to:
+<br />
+```text
+Can prompting solve it reliably?
+        |
+       YES
+        |
+        v
+     Prompting
+```
+<br />
+If not:
+<br />
+```text
+Does the model need current or private knowledge?
+        |
+       YES
+        |
+        v
+       RAG
+```
+<br />
+If the issue is instead stable task behavior:
+<br />
+```text
+Does the model need specialized behavior,
+output structure or task adaptation?
+        |
+       YES
+        |
+        v
+   LoRA / QLoRA
+```
+<br />
+And sometimes:
+<br />
+```text
+Need current knowledge
+        +
+Need specialized behavior
+        |
+        v
+RAG + LoRA / QLoRA
+```
+<br />
+The methods are complementary rather than competing.
+<br />
+---
+<br />
+# A Practical Example
+<br />
+Imagine an insurance assistant.
+<br />
+We want the assistant to:
+<br />
+1. Read an incoming claim description
+2. Extract information into a fixed JSON structure
+3. Use the current insurance policy
+4. Explain the result clearly
+<br />
+Different parts of this problem may require different techniques.
+<br />
+### Fine-tuning can help with:
+<br />
+```json
+{
+  "policy_number": "...",
+  "incident_date": "...",
+  "claim_type": "...",
+  "damage_description": "..."
+}
+```
+<br />
+The training objective can teach the model to produce this structure consistently.
+<br />
+### RAG can provide:
+<br />
+```text
+Current insurance policy
+Coverage definitions
+Policy exclusions
+Procedure documentation
+```
+<br />
+### Deterministic business logic can handle:
+<br />
+```text
+Coverage validation
+Eligibility
+Authorization
+Financial thresholds
+```
+<br />
+The resulting production architecture becomes:
+<br />
+```text
+User / Document
+      |
+      v
+Fine-Tuned LLM
+Extract / Interpret
+      |
+      v
+Structured Data
+      |
+      +----------------+
+      |                |
+      v                v
+     RAG          Business Rules
+Current Knowledge    Decisions
+      |                |
+      +-------+--------+
+              |
+              v
+             LLM
+      Generate Explanation
+```
+<br />
+Fine-tuning is therefore only one component of the wider application.
+<br />
+---
+<br />
+# Dataset Quality Matters More Than Adapter Tricks
+<br />
+It is easy to spend significant time optimizing:
+<br />
+```text
+r
+alpha
+dropout
+target_modules
+learning_rate
+```
+<br />
+while ignoring the thing that may matter more:
+<br />
+> **The quality of the training data.**
+<br />
+A fine-tuned model learns from the examples we provide.
+<br />
+Poor training data can contain:
+<br />
+- Contradictory examples
+- Incorrect labels
+- Inconsistent formatting
+- Duplicates
+- Low-quality synthetic outputs
+- Personally identifiable information
+- Outdated business rules
+- Responses we do not actually want the model to imitate
+<br />
+Fine-tuning can make these problems more consistent rather than make them disappear.
+<br />
+A serious fine-tuning pipeline therefore needs:
+<br />
+```text
+Raw Data
+   |
+   v
+Validation
+   |
+   v
+Cleaning
+   |
+   v
+Deduplication
+   |
+   v
+Train / Validation / Test Split
+   |
+   v
+Fine-Tuning
+   |
+   v
+Evaluation
+```
+<br />
+Model adaptation begins with data engineering.
+<br />
+---
+<br />
+# Evaluate Before and After Fine-Tuning
+<br />
+Never evaluate only the fine-tuned model.
+<br />
+We need a baseline.
+<br />
+The evaluation should compare:
+<br />
+```text
+Base Model
+    vs
+Prompted Base Model
+    vs
+RAG System
+    vs
+LoRA / QLoRA Model
+    vs
+RAG + Fine-Tuned Model
+```
+<br />
+Depending on the task, useful metrics may include:
+<br />
+| Metric | What It Measures |
+| --- | --- |
+| Task Success Rate | Whether the requested task was completed correctly |
+| Format Compliance | Whether structured output follows the required schema |
+| Classification Accuracy | Correct label selection |
+| Groundedness | Whether factual claims are supported |
+| Unsupported Claim Rate | Reliability |
+| Latency | User experience |
+| Cost per Successful Task | Economic efficiency |
+| Human Escalation Rate | Operational effectiveness |
+<br />
+Fine-tuning is successful only if it improves the metrics that matter to the application.
+<br />
+A lower training loss alone is not a business outcome.
+<br />
+---
+<br />
+# Watch for Capability Regression
+<br />
+Fine-tuning optimizes the model toward the supplied training distribution.
+<br />
+That can have side effects.
+<br />
+After training, test both:
+<br />
+```text
+Target capabilities
+        +
+Important general capabilities
+```
+<br />
+Potential regression areas include:
+<br />
+- General instruction following
+- Long-form reasoning
+- Safety behavior
+- Unrelated tasks
+- Multilingual performance
+- Output diversity
+- Tool usage
+<br />
+A model that becomes excellent at one task but substantially worse at capabilities the application still needs may not represent an overall improvement.
+<br />
+This is especially important when the same model serves multiple product capabilities.
+<br />
+---
+<br />
+# Adapter Management Becomes an Operational Problem
+<br />
+One advantage of LoRA is that multiple small adapters can be associated with a shared foundation model.
+<br />
+But that flexibility can create a new operational problem.
+<br />
+Imagine maintaining:
+<br />
+```text
+base-model-v3
+
+├── claims-adapter-v7
+├── support-adapter-v12
+├── finance-adapter-v4
+├── extraction-adapter-v9
+└── sales-adapter-v5
+```
+<br />
+Each adapter now has dependencies on:
+<br />
+- Base-model version
+- Training dataset
+- Training code
+- Hyperparameters
+- Prompt version
+- Evaluation dataset
+- Evaluation results
+<br />
+Changing the base model may require retesting every adapter.
+<br />
+Fine-tuning therefore needs the same discipline we apply to other production artifacts.
+<br />
+Version everything.
+<br />
+---
+<br />
+# Production Observability
+<br />
+After deployment, monitor more than model latency.
+<br />
+Useful signals include:
+<br />
+| Signal | Why It Matters |
+| --- | --- |
+| Task Success Rate | Measures actual application quality |
+| Format Failure Rate | Detects structured-output regression |
+| Unsupported Claim Rate | Measures factual reliability |
+| Cost per Request | Tracks economics |
+| p95 Latency | Tracks user experience |
+| GPU Utilization | Helps plan infrastructure |
+| Human Escalation Rate | Reveals automation quality |
+| Adapter Version | Enables traceability |
+| Base Model Version | Enables reproducibility |
+<br />
+A production trace might contain:
+<br />
+```yaml
+request_id:
+base_model:
+adapter_version:
+prompt_version:
+retrieval_version:
+input_tokens:
+output_tokens:
+latency:
+task_success:
+human_escalation:
+```
+<br />
+This allows us to answer questions such as:
+<br />
+- Did quality change after deploying a new adapter?
+- Did a base-model upgrade introduce regression?
+- Is one adapter generating more invalid outputs?
+- Did latency increase?
+- Is the fine-tuned model actually outperforming the prompted baseline?
+<br />
+Without observability, fine-tuning improvements can become difficult to distinguish from anecdotal impressions.
+<br />
+---
+<br />
+# When Not to Fine-Tune
+<br />
+Fine-tuning is powerful, but there are many situations where it should not be the first choice.
+<br />
+## The Knowledge Changes Frequently
+<br />
+Consider RAG or another external data source.
+<br />
+## Prompting Already Works
+<br />
+Do not introduce a training pipeline if a reliable prompt solves the requirement.
+<br />
+## The Dataset Is Poor
+<br />
+Fine-tuning does not repair bad labels or contradictory examples.
+<br />
+It can teach them.
+<br />
+## The Problem Is Deterministic
+<br />
+If the requirement can be reliably implemented with conventional rules:
+<br />
+```python
+if transaction_amount > limit:
+    require_approval()
+```
+<br />
+use deterministic code.
+<br />
+Do not train a language model to rediscover an explicit business rule.
+<br />
+## There Is No Evaluation Set
+<br />
+If we cannot measure whether fine-tuning improved the system, we cannot know whether the additional complexity is justified.
+<br />
+Build the evaluation before investing heavily in training.
+<br />
+---
+<br />
+# A Practical Fine-Tuning Strategy
+<br />
+For a new LLM application, I would approach adaptation in stages.
+<br />
+## Step 1: Establish the Baseline
+<br />
+Test the base model on a representative evaluation set.
+<br />
+Measure:
+<br />
+- Task success
+- Format compliance
+- Accuracy
+- Groundedness where relevant
+- Latency
+- Cost
+<br />
+## Step 2: Improve the Prompt
+<br />
+Add:
+<br />
+- Clear instructions
+- Output constraints
+- Examples
+- Structured output
+<br />
+Measure again.
+<br />
+## Step 3: Add Retrieval If Knowledge Is the Problem
+<br />
+If failures are caused by missing or outdated information, add retrieval.
+<br />
+Measure again.
+<br />
+## Step 4: Fine-Tune If Behavior Remains the Problem
+<br />
+If the model still struggles with consistent behavior, task specialization or output structure, test LoRA or QLoRA.
+<br />
+## Step 5: Compare Against the Baseline
+<br />
+Do not ask:
+<br />
+```text
+Did fine-tuning work?
+```
+<br />
+Ask:
+<br />
+```text
+Did fine-tuning improve the required metric
+enough to justify its operational cost?
+```
+<br />
+## Step 6: Productionize Only the Winner
+<br />
+The final architecture could be:
+<br />
+```text
+Prompting
+```
+<br />
+or:
+<br />
+```text
+RAG
+```
+<br />
+or:
+<br />
+```text
+LoRA / QLoRA
+```
+<br />
+or:
+<br />
+```text
+RAG + LoRA / QLoRA
+```
+<br />
+The simplest system that reliably satisfies the requirement is usually the better engineering choice.
+<br />
+---
+<br />
+# Final Thoughts
+<br />
+LoRA and QLoRA changed the economics of adapting Large Language Models.
+<br />
+LoRA allows us to freeze the pretrained model and learn relatively small low-rank updates rather than modifying every model parameter.
+<br />
+QLoRA pushes the idea further by keeping the frozen base model in a quantized representation during training while learning the LoRA adapters.
+<br />
+But the most important lesson is not:
+<br />
+> **"QLoRA makes fine-tuning cheap."**
+<br />
+The more useful lesson is:
+<br />
+> **Fine-tuning is now practical enough that we need to become better at deciding when to use it.**
+<br />
+If the problem is:
+<br />
+> **"The model needs current or private information."**
+<br />
+Start with **RAG**.
+<br />
+If the problem is:
+<br />
+> **"The model needs more consistent specialized behavior."**
+<br />
+Consider **LoRA or QLoRA**.
+<br />
+If the problem is:
+<br />
+> **"The model can already perform the task but needs clearer instructions."**
+<br />
+Improve the **prompt** first.
+<br />
+If the problem is:
+<br />
+> **"This decision follows an explicit business rule."**
+<br />
+Use **deterministic logic**.
+<br />
+And if the application needs both current knowledge and specialized model behavior, combining techniques may make sense:
+<br />
+```text
+RAG
++
+LoRA / QLoRA
++
+Evaluation
++
+Observability
+```
+<br />
+RAG should not be replaced by fine-tuning simply because fine-tuning has become cheaper.
+<br />
+Fine-tuning should not replace deterministic application logic.
+<br />
+And QLoRA should not automatically replace LoRA simply because it can reduce memory requirements.
+<br />
+Each technique solves a different problem and introduces different trade-offs.
+<br />
+The right architecture is the one that reaches the required quality, reliability and cost for the actual workload.
+<br />
+For production AI engineering, my preferred principle remains simple:
+<br />
+> **Do not choose the most sophisticated technique. Choose the simplest architecture that measurably solves the problem.**
+<br />
+---
+<br />
+## Key Takeaways
+<br />
+- **LoRA is parameter-efficient fine-tuning.** The pretrained model remains frozen while relatively small low-rank adapter parameters are trained.
+- **QLoRA combines quantization with LoRA.** The frozen base model is kept in a low-bit representation during training while the LoRA adapters remain trainable.
+- **QLoRA primarily solves a training-memory problem.** It can make adaptation of larger models practical on more constrained hardware.
+- **LoRA is not automatically worse than QLoRA.** If the base model already fits comfortably in the available hardware, standard LoRA may be the simpler option.
+- **Do not choose rank, alpha or target modules by folklore.** Treat them as hyperparameters and select them through evaluation.
+- **Weight size is not the same as training-memory usage.** Activations, gradients, optimizer state, quantization metadata and runtime overhead also consume memory.
+- **Use RAG for current and changing knowledge.** Policies, documentation, private data and frequently updated facts usually belong outside the model weights.
+- **Use LoRA or QLoRA primarily for behavior and specialization.** Examples include structured extraction, classification, consistent output formats and specialized task behavior.
+- **Start with prompting before training.** If a well-designed prompt already solves the problem reliably, fine-tuning adds unnecessary operational complexity.
+- **Training data quality matters more than clever adapter settings.** Incorrect, contradictory or low-quality examples can teach the model exactly the wrong behavior.
+- **Always compare against a baseline.** Measure the base model, prompting, RAG and fine-tuned alternatives before deciding that training improved the application.
+- **Test for regression as well as improvement.** A model that becomes better at one task may become worse at capabilities the application still needs.
+- **Treat adapters as production artifacts.** Version the base model, adapter, dataset, training configuration, prompt and evaluation results together.
+- **Fine-tuning is one component of an AI system, not the entire architecture.**
+<br />
+A useful mental model is:
+<br />
+```text
+Need better instructions?
+        ↓
+     Prompting
+
+Need current knowledge?
+        ↓
+        RAG
+
+Need specialized behavior?
+        ↓
+  LoRA / QLoRA
+
+Need explicit decisions?
+        ↓
+Deterministic Logic
+
+Need several of these?
+        ↓
+Combine them deliberately
+```
+<br />
+The best production system may use several of these techniques together.
+<br />
+What matters is that **each component owns the responsibility it is actually good at**.
