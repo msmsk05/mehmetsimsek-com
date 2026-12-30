@@ -15,6 +15,7 @@ export type Project = {
   description: string;
   category: string;
   featured: boolean;
+  published: boolean;
   technologies: string[];
   githubUrl?: string;
   demoUrl?: string;
@@ -54,6 +55,7 @@ export function getAllProjects(): Project[] {
         description: data.description ?? "",
         category: data.category ?? "",
         featured: data.featured === true,
+        published: data.published !== false,
         technologies: Array.isArray(data.technologies)
   ? data.technologies
   : [],
@@ -68,13 +70,19 @@ videoDuration: data.videoDuration || undefined,
 
 content,
       };
-    });
+    })
+    .filter((project) => project.published);
 }
 
 export function getFeaturedProjects(): Project[] {
   return getAllProjects().filter(
     (project) => project.featured
   );
+}
+
+// The showcase stays hidden until at least one featured project has a video.
+export function hasShowcase(): boolean {
+  return getFeaturedProjects().some((project) => project.videoUrl);
 }
 
 export function getProjectBySlug(
@@ -96,12 +104,18 @@ export function getProjectBySlug(
 
   const { data, content } = matter(fileContents);
 
+  // Set "published: false" in a project's front matter to hide it.
+  if (data.published === false) {
+    return null;
+  }
+
   return {
     slug,
     title: data.title ?? "",
     description: data.description ?? "",
     category: data.category ?? "",
     featured: data.featured === true,
+    published: data.published !== false,
     technologies: Array.isArray(data.technologies)
   ? data.technologies
   : [],
@@ -124,4 +138,4 @@ export function getOtherProjects(
   return getAllProjects()
     .filter((project) => project.slug !== currentSlug)
     .slice(0, limit);
-}
+}

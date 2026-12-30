@@ -61,3 +61,97 @@ The planner determines what needs to happen.
 The executor performs the individual actions.
 
 A typical workflow might look like:
+
+```text
+User Goal
+    |
+    v
+Planner: break the goal into steps
+    |
+    v
+Executor: perform one step with tools
+    |
+    v
+Check the result
+    |
+    +--> More steps or a changed plan --> Planner
+    |
+    v
+Final Response
+```
+
+Separating the two roles makes the system easier to inspect. The plan can be logged, reviewed or limited before any action is taken.
+
+It also adds model calls, latency and cost, so it is worth using only when tasks genuinely require several dependent steps.
+
+Set a maximum number of steps. Without one, an agent that cannot complete a task may keep trying.
+
+## The Reviewer Pattern
+
+In this pattern, one component produces a result and another checks it before it is used.
+
+The reviewer might be:
+
+- A set of deterministic checks, such as schema validation or unit tests
+- A second model call with clear evaluation criteria
+- A human expert
+
+Use deterministic checks wherever the requirement can be written as a rule. A second model can share the same blind spots as the first, so its approval is not proof that an answer is correct.
+
+## The Multi-Agent Pattern
+
+Some problems benefit from several specialized agents, each with its own instructions and tools.
+
+A common structure uses a supervisor that delegates work:
+
+```text
+             Supervisor
+                 |
+     +-----------+-----------+
+     |           |           |
+     v           v           v
+ Research      Data       Writing
+  Agent        Agent       Agent
+```
+
+This can be useful when tasks require clearly different tools, permissions or knowledge.
+
+It also creates more places for context to be lost and errors to spread. Start with one agent, and split it only when there is evidence that a single agent cannot handle the responsibilities reliably.
+
+## The Human Approval Pattern
+
+Not every action should be autonomous.
+
+Actions that are expensive, sensitive or difficult to reverse should pause for approval. Examples include:
+
+- Issuing a refund
+- Sending an external message
+- Changing customer data
+- Deleting records
+
+The approval request should show what the agent wants to do, why, and which information it used. Low-risk, reversible actions can continue without interruption.
+
+## Choosing a Pattern
+
+| Situation | Starting Point |
+| --- | --- |
+| One response from known context | No agent |
+| The system must choose between a few tools | Tool-using agent |
+| The task has several dependent steps | Planner and executor |
+| Output quality must be checked before use | Reviewer |
+| Work requires separate tools or permissions | Multi-agent |
+| Actions are sensitive or hard to reverse | Human approval |
+
+These patterns can be combined. A planner and executor workflow may use a reviewer for its output and require human approval for one specific action.
+
+## Design for Production
+
+Whichever pattern is used, a production agent needs:
+
+- Explicit tool permissions
+- Limits on steps, time and cost
+- Traces of decisions and tool calls
+- Error handling for failed tools
+- Evaluation of the path taken, not only the final answer
+
+The best agent architecture is usually the simplest one that completes the task reliably. Add autonomy when it solves a real problem, and add controls at the same time.

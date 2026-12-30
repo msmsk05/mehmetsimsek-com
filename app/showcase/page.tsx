@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getFeaturedProjects } from "@/lib/projects";
+import { notFound } from "next/navigation";
+import { getFeaturedProjects, hasShowcase } from "@/lib/projects";
 import Image from "next/image";
 
 export const metadata: Metadata = {
@@ -13,6 +14,10 @@ export const metadata: Metadata = {
 };
 
 export default function ShowcasePage() {
+  if (!hasShowcase()) {
+    notFound();
+  }
+
   const projects = getFeaturedProjects().slice(0, 6);
 
   return (

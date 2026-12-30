@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { getAllPosts } from "@/lib/posts";
-import { getAllProjects } from "@/lib/projects";
+import { getAllProjects, hasShowcase } from "@/lib/projects";
+import { translatedPaths } from "@/lib/i18n";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl =
    process.env.SITE_URL || "http://localhost:3000";
@@ -56,12 +58,39 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.7,
     },
     {
-  url: `${baseUrl}/showcase`,
-  lastModified: new Date(),
-  changeFrequency: "monthly",
-  priority: 0.8,
-},
+      url: `${baseUrl}/training`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}/consulting`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.9,
+    },
+    {
+      url: `${baseUrl}/privacy`,
+      lastModified: new Date(),
+      changeFrequency: "yearly",
+      priority: 0.3,
+    },
+    ...Object.values(translatedPaths).map((path) => ({
+      url: `${baseUrl}${path}`,
+      lastModified: new Date(),
+      changeFrequency: "monthly" as const,
+      priority: 0.8,
+    })),
   ];
 
+  if (hasShowcase()) {
+    pages.push({
+      url: `${baseUrl}/showcase`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.8,
+    });
+  }
+
   return [...pages, ...projectPages, ...blogPosts];
-}
+}

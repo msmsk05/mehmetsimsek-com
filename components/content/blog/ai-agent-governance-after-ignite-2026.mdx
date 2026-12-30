@@ -1,0 +1,173 @@
+---
+title: "AI Agent Governance After Microsoft Ignite 2026: Five Questions to Answer First"
+description: "Microsoft is adding identity, inventory, cost and evaluation controls for AI agents. Here is what is available, what is still in preview, and what to organize before you buy anything."
+date: "2026-12-30"
+category: "Agentic AI"
+tags:
+  - Agentic AI
+  - AI Governance
+  - Microsoft Foundry
+  - Agent 365
+  - Cloud AI
+---
+
+Building an AI agent has become easy enough that many organizations no longer know how many they have.
+
+Some were built by IT. Others were created by a business team in a low-code tool, or run locally on a developer's laptop. A few still have access to company data after the person who made them has changed jobs.
+
+At Ignite in November 2026, Microsoft gave this problem a lot of attention. It announced new controls for agent inventory, risk, cost and quality across Agent 365, Microsoft Entra and Microsoft Foundry.
+
+The tools are useful. But they cannot decide who is responsible for an agent, or what it should be allowed to do.
+
+These five questions can.
+
+## What Microsoft Announced
+
+Availability matters here, because several features are not ready for general use. This is the status given in Microsoft's Ignite Book of News:
+
+| Capability | Status at Ignite |
+| --- | --- |
+| Multi-turn evaluation in Foundry | Generally available |
+| Insights from production signals in Foundry | Generally available |
+| Human annotation of agent results in Foundry | Preview |
+| Governance of local and shadow agents in Agent 365 | Preview |
+| Dynamic Agent Risk in Agent 365 | Preview |
+| Agent 365 policies and spending limits | Preview |
+| Azure AI Gateway support for governing MCP servers in Agent 365 | Preview |
+| Agent 365 action center for inactive and ownerless agents | Private preview expected in December 2026 |
+
+Check the current status and licensing before you include any of these in a project plan.
+
+## Question 1: Which Agents Do We Have?
+
+You cannot govern an agent you do not know about.
+
+Start with a simple register, even if it is a spreadsheet:
+
+```yaml
+name: Invoice Question Assistant
+purpose: Answers supplier questions about invoice status
+business_sponsor: Head of Accounts Payable
+technical_owner: Finance Applications Team
+platform: Microsoft Foundry
+data_access:
+  - Invoice status, read only
+actions:
+  - Draft a reply
+human_approval: Required before sending
+monthly_budget: Agreed with the sponsor
+last_review: 2026-12-15
+stop_procedure: Disable the agent identity
+```
+
+If nobody can complete the purpose and sponsor fields, you have already found your first problem.
+
+## Question 2: Who Is Responsible?
+
+"The AI team" is not a useful answer.
+
+Microsoft Entra Agent ID makes a helpful distinction between two roles:
+
+- The **sponsor** is the business representative who is accountable for why the agent exists and whether it should continue. A sponsor is required when an agent identity is created.
+- The **owner** handles technical administration, such as configuration and credentials. An owner is optional.
+
+This separation is worth adopting on any platform. A developer can keep an agent running, but should not be the only person who decides whether the business still needs it.
+
+Also decide what happens when a sponsor changes jobs. Responsibility that depends on one person's memory will disappear.
+
+## Question 3: What Can It Access and Do?
+
+An agent can act in two ways. It can work **on behalf of a user**, with the rights that the user has delegated, or **on its own**, with rights granted to the agent itself.
+
+The difference affects your risks:
+
+| Mode | Suitable for | Main risk |
+| --- | --- | --- |
+| On behalf of a user | Assistants that answer personal or role-specific questions | The agent can reach everything the user can reach, including data shared too widely |
+| With its own identity | Background processes and scheduled work | Permissions grow over time and nobody notices |
+
+In both cases, avoid shared accounts. When an agent has its own identity, its actions can be separated from those of people, and it can be disabled without affecting anyone else.
+
+Then divide the actions by consequence:
+
+```text
+Read information            -> Allow within the agent's scope
+Prepare a draft             -> Allow
+Change an internal record   -> Allow with limits and a log
+Contact a customer          -> Ask for approval
+Move money or delete data   -> Ask for approval, or do not allow
+```
+
+These limits belong in the systems that execute the actions. An instruction in a prompt is not a permission.
+
+## Question 4: How Do We Know It Works?
+
+A good demo shows that an agent *can* succeed. It does not show how often it does.
+
+Agents need evaluation over the whole conversation, not only the last answer. An agent can reach a correct result after calling the wrong tool, exposing unnecessary data or asking the customer for the same information three times.
+
+Before release, prepare a test set with:
+
+- Common requests
+- Incomplete or ambiguous requests
+- Requests the agent must refuse
+- Situations in which a tool fails
+- Attempts to make the agent ignore its instructions
+
+Run it again whenever the model, prompt, tools or data change. After release, add real failures to the set.
+
+I describe this approach in more detail in [How to Evaluate an Agentic RAG System](/blog/agentic-rag-evaluation).
+
+## Question 5: What Does It Cost, and When Do We Stop It?
+
+One user request can lead to many model and tool calls. An agent that keeps retrying can become expensive without delivering anything.
+
+Measure the **cost per completed task**, not only the cost per token. An agent that is cheap per call but fails half of its tasks is not cheap.
+
+Set these limits before launch:
+
+- A maximum number of steps per task
+- A monthly budget with an alert
+- A minimum success rate
+- A review date
+- A named person who can switch the agent off
+
+Every agent should have a way to be retired. If it is unused, has no sponsor or no longer meets its target, disable it and remove its access.
+
+## Match the Controls to the Risk
+
+Treating every agent as a high-risk system will push people towards tools you cannot see. Use levels instead:
+
+| Level | Example | Minimum controls |
+| --- | --- | --- |
+| Low | Summarizes public documents for one team | Registration, a sponsor and basic guidance |
+| Medium | Answers employee questions from internal documents | The above, plus access review, a test set and monitoring |
+| High | Changes customer records or starts payments | The above, plus human approval, detailed logs, security testing and a tested stop procedure |
+
+The level depends on what the agent can do, not on how advanced its model is.
+
+## A Practical Start
+
+1. **Week 1:** list the agents you know about, and ask teams about the ones you do not
+2. **Week 2:** assign a sponsor and a technical owner to each
+3. **Week 3:** review access and actions, starting with agents that can change data or contact customers
+4. **Week 4:** create a test set and limits for the agent with the greatest risk
+
+After that, you will know which platform features you need. You will also have the information those features depend on.
+
+## Final Thoughts
+
+Governance is often presented as something that slows AI down.
+
+For agents, it is what makes wider use possible. A team that knows an agent's purpose, access, quality and cost can give it more responsibility with confidence. A team that does not know should not.
+
+Tools can show you an agent without an owner. Only your organization can give it one.
+
+If you want an independent look at an agent you already run, see my [consulting services](/consulting). For teams that build agents on Microsoft technology, I offer [hands-on training](/training).
+
+## Sources
+
+- [Microsoft Ignite 2026 Book of News](https://news.microsoft.com/events/ignite/2026/book-of-news/)
+- [Microsoft Learn: Owners, sponsors and managers in Entra Agent ID](https://learn.microsoft.com/en-us/entra/agent-id/agent-owners-sponsors-managers)
+- [Microsoft Learn: What are agent identities?](https://learn.microsoft.com/en-us/entra/agent-id/what-are-agent-identities)
+- [Microsoft Learn: Who is responsible for an agent's actions?](https://learn.microsoft.com/en-us/microsoft-agent-365/guidance/agent-accountability)

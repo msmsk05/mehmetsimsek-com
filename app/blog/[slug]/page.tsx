@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MDXRemote } from "next-mdx-remote-client/rsc";
+import remarkGfm from "remark-gfm";
 import {
   getAllPosts,
   getPostBySlug,
@@ -236,6 +237,23 @@ const breadcrumbJsonLd = {
               [&_a]:underline
               [&_a]:underline-offset-4
 
+              [&_table]:my-8
+              [&_table]:block
+              [&_table]:overflow-x-auto
+              [&_table]:text-base
+              [&_th]:border-b-2
+              [&_th]:border-gray-300
+              [&_th]:px-4
+              [&_th]:py-3
+              [&_th]:text-left
+              [&_th]:font-semibold
+              [&_th]:text-gray-900
+              [&_td]:border-b
+              [&_td]:border-gray-200
+              [&_td]:px-4
+              [&_td]:py-3
+              [&_td]:align-top
+
               [&_blockquote]:my-8
               [&_blockquote]:border-l-4
               [&_blockquote]:border-blue-200
@@ -260,7 +278,10 @@ const breadcrumbJsonLd = {
               [&_pre_code]:p-0
             "
           >
-            <MDXRemote source={post.content} />
+            <MDXRemote
+              source={post.content}
+              options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }}
+            />
           </div>
         </div>
         {relatedPosts.length > 0 && (

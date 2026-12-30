@@ -1,15 +1,74 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { getAlternates } from "@/lib/i18n";
 import { getAllPosts } from "@/lib/posts";
 import {
-  getAllProjects,
   getFeaturedProjects,
+  hasShowcase,
 } from "@/lib/projects";
+
+export const metadata: Metadata = {
+  alternates: getAlternates("/", "en"),
+};
+
+const consulting = { href: "/consulting", linkText: "See consulting →" };
+const training = { href: "/training", linkText: "See training →" };
+
+const services = [
+  {
+    problem: "Our team wants to build AI agents but lacks hands-on experience.",
+    title: "AI Agent Training",
+    description:
+      "Practical sessions on designing, building, testing and deploying agents with Microsoft and Google Cloud technology.",
+    result: "your developers can build and evaluate an agent themselves.",
+    ...training,
+  },
+  {
+    problem: "We pay for AI tools, but people hardly use them well.",
+    title: "Copilot & AI Workshops",
+    description:
+      "Workshops for business and technical teams, based on the tasks they do every day.",
+    result: "people know where AI helps, where it fails and how to use it safely.",
+    ...training,
+  },
+  {
+    problem: "Our AI assistant looked good in the demo, but gives unreliable answers.",
+    title: "RAG & Agent Evaluation",
+    description:
+      "An independent review of retrieval, agent behavior and answer quality, using your own use cases.",
+    result: "a clear list of what fails and what to improve first.",
+    ...consulting,
+  },
+  {
+    problem: "Staff lose time searching through documents and policies.",
+    title: "Enterprise Knowledge Assistants",
+    description:
+      "Assistants that answer from your own trusted documents and show their sources.",
+    result: "answers people can check, instead of answers they must trust blindly.",
+    ...consulting,
+  },
+  {
+    problem: "We have an idea, but need evidence before investing more.",
+    title: "AI Proof of Concept",
+    description:
+      "A small working system for one agreed use case on Azure or Google Cloud.",
+    result: "measured outcomes and advice to continue, change or stop.",
+    ...consulting,
+  },
+  {
+    problem: "We have many AI ideas and do not know where to begin.",
+    title: "AI Opportunity Scan",
+    description:
+      "A structured look at your processes, data and risks to find suitable uses for AI.",
+    result: "a ranked list of use cases and a plan for the first one.",
+    ...consulting,
+  },
+];
 
 export default function Home() {
   const posts = getAllPosts();
   const latestPosts = posts.slice(0, 3);
 
-  const projects = getAllProjects();
   const featuredProjects = getFeaturedProjects().slice(0, 3);
 
 
@@ -22,17 +81,17 @@ export default function Home() {
           <div className="absolute top-40 -left-32 h-80 w-80 rounded-full bg-cyan-100/50 blur-3xl" />
         </div>
 
-        <div className="max-w-7xl mx-auto px-6 py-24">
+        <div className="max-w-7xl mx-auto px-6 py-14 md:py-24">
           {/* HERO */}
           <span className="inline-block px-4 py-2 rounded-full bg-blue-100 text-blue-700 text-sm font-medium mb-6">
-            AI Architect • Generative AI Expert • Speaker & Consultant
+            Microsoft Certified Trainer • AI Architect & Consultant
           </span>
 
-          <h1 className="text-6xl md:text-7xl font-bold tracking-tight leading-tight max-w-5xl">
+          <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight leading-tight max-w-5xl">
             Building AI Solutions That Deliver Real Business Value
           </h1>
 
-          <p className="text-xl text-gray-500 mt-8 max-w-3xl leading-relaxed">
+          <p className="text-lg md:text-xl text-gray-500 mt-6 md:mt-8 max-w-3xl leading-relaxed">
             Helping organizations design, build and scale generative AI
             applications, intelligent agents, RAG platforms and enterprise AI
             solutions across modern cloud ecosystems.
@@ -40,17 +99,17 @@ export default function Home() {
 
           <div className="flex flex-wrap gap-4 mt-10">
             <Link
-              href="/projects"
+              href="/contact"
               className="rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700"
             >
-              View Projects
+              Discuss a project or training
             </Link>
 
             <Link
-              href="/blog"
+              href="/training"
               className="rounded-xl border border-gray-200 bg-white px-5 py-3 font-semibold text-gray-900 transition hover:border-blue-200 hover:text-blue-600"
             >
-              Read Blog
+              Explore training
             </Link>
           </div>
 
@@ -61,11 +120,11 @@ export default function Home() {
                 
 
                 <p className="text-3xl md:text-4xl font-bold tracking-tight text-gray-900">
-  {projects.length}
+  7
 </p>
 
 <p className="text-sm text-gray-500 mt-2">
-  Published AI Projects
+  Professional Credentials
 </p>
 
               </div>
@@ -110,7 +169,7 @@ export default function Home() {
               </span>
 
               <h2 className="text-4xl font-bold tracking-tight mt-3">
-                Expertise
+                How I can help
               </h2>
 
               <p className="text-lg text-gray-500 mt-4 leading-relaxed">
@@ -120,95 +179,38 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              <div className="group rounded-2xl border border-gray-200 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-6">
-                  01
+              {services.map((service) => (
+                <div
+                  key={service.title}
+                  className="flex flex-col rounded-2xl border border-gray-200 bg-white p-8"
+                >
+                  <p className="text-lg font-medium leading-snug text-gray-900">
+                    {service.problem}
+                  </p>
+
+                  <h3 className="mt-6 border-t border-gray-100 pt-5 text-xl font-semibold text-blue-600">
+                    {service.title}
+                  </h3>
+
+                  <p className="mt-3 leading-relaxed text-gray-500">
+                    {service.description}
+                  </p>
+
+                  <p className="mt-4 leading-relaxed text-gray-700">
+                    <span className="font-semibold text-gray-900">
+                      Result:{" "}
+                    </span>
+                    {service.result}
+                  </p>
+
+                  <Link
+                    href={service.href}
+                    className="mt-auto pt-6 font-semibold text-blue-600 hover:text-blue-700"
+                  >
+                    {service.linkText}
+                  </Link>
                 </div>
-
-                <h3 className="text-xl font-semibold mb-3">
-                  Generative AI
-                </h3>
-
-                <p className="text-gray-500 leading-relaxed">
-                  Designing enterprise-grade generative AI applications
-                  powered by modern foundation models and LLMs.
-                </p>
-              </div>
-
-              <div className="group rounded-2xl border border-gray-200 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-6">
-                  02
-                </div>
-
-                <h3 className="text-xl font-semibold mb-3">
-                  AI Agents
-                </h3>
-
-                <p className="text-gray-500 leading-relaxed">
-                  Building intelligent agents, multi-agent systems,
-                  orchestration layers and autonomous AI workflows.
-                </p>
-              </div>
-
-              <div className="group rounded-2xl border border-gray-200 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-6">
-                  03
-                </div>
-
-                <h3 className="text-xl font-semibold mb-3">
-                  Enterprise AI Strategy
-                </h3>
-
-                <p className="text-gray-500 leading-relaxed">
-                  Helping organizations move from AI experimentation toward
-                  responsible, secure and scalable adoption.
-                </p>
-              </div>
-
-              <div className="group rounded-2xl border border-gray-200 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-6">
-                  04
-                </div>
-
-                <h3 className="text-xl font-semibold mb-3">
-                  RAG & Enterprise Knowledge
-                </h3>
-
-                <p className="text-gray-500 leading-relaxed">
-                  Creating AI assistants and retrieval systems grounded in
-                  trusted enterprise data and knowledge.
-                </p>
-              </div>
-
-              <div className="group rounded-2xl border border-gray-200 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-6">
-                  05
-                </div>
-
-                <h3 className="text-xl font-semibold mb-3">
-                  Cloud AI Platforms
-                </h3>
-
-                <p className="text-gray-500 leading-relaxed">
-                  Architecting AI solutions across Azure AI, Google Vertex AI
-                  and the broader modern AI ecosystem.
-                </p>
-              </div>
-
-              <div className="group rounded-2xl border border-gray-200 bg-white p-8 transition duration-300 hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-6">
-                  06
-                </div>
-
-                <h3 className="text-xl font-semibold mb-3">
-                  Training & Speaking
-                </h3>
-
-                <p className="text-gray-500 leading-relaxed">
-                  Delivering technical workshops, AI training and practical
-                  enablement for teams and organizations.
-                </p>
-              </div>
+              ))}
             </div>
           </section>
 
@@ -489,6 +491,7 @@ export default function Home() {
             )}
           </section>
           {/* SHOWCASE */}
+          {hasShowcase() && (
           <section className="mt-32">
             <div className="relative overflow-hidden rounded-3xl bg-gray-950 px-8 py-14 text-white md:px-12 md:py-16">
               <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full bg-blue-600/20 blur-3xl" />
@@ -535,6 +538,7 @@ export default function Home() {
               </div>
             </div>
           </section>
+          )}
 
           {/* LATEST ARTICLES */}
           <section className="mt-32">
@@ -659,4 +663,4 @@ export default function Home() {
       </section>
     </main>
   );
-}
+}

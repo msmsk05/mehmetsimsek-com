@@ -140,7 +140,7 @@ The foundation model therefore remains largely unchanged.
 <br />
 Training concentrates on the relatively small adapter parameters.
 <br />
-/projects/lora-qlora/lora-architecture.png
+![LoRA architecture: a frozen weight matrix W plus the trainable low-rank matrices B and A](/projects/lora-qlora/lora-architecture.png)
 <br />
 *LoRA freezes the pretrained model weights and learns a low-rank update through small trainable adapter matrices.*
 <br />
@@ -490,7 +490,7 @@ The example above should therefore be understood as an architectural example rat
 <br />
 The three approaches solve the same general adaptation problem with very different resource trade-offs.
 <br />
-/projects/lora-qlora/full-vs-lora-vs-qlora.png
+![Comparison of which weights are trained in full fine-tuning, LoRA and QLoRA](/projects/lora-qlora/full-vs-lora-vs-qlora.png)
 <br />
 *Full fine-tuning updates the base model, LoRA freezes the base model and trains adapters, while QLoRA additionally keeps the frozen base model in a low-bit representation during training.*
 <br />
@@ -662,7 +662,7 @@ That distinction can prevent a great deal of unnecessary training.
 <br />
 A useful production decision process looks like this:
 <br />
-/projects/lora-qlora/finetuning-decision-framework.png
+![Decision framework for choosing between prompting, RAG and LoRA or QLoRA](/projects/lora-qlora/finetuning-decision-framework.png)
 <br />
 *Start with the business requirement. Use prompting when instructions are sufficient, RAG for current knowledge, LoRA or QLoRA for stable behavioral adaptation, and combine retrieval with fine-tuning when both are required.*
 <br />
@@ -1230,4 +1230,4 @@ Combine them deliberately
 <br />
 The best production system may use several of these techniques together.
 <br />
-What matters is that **each component owns the responsibility it is actually good at**.
+What matters is that **each component owns the responsibility it is actually good at**.

@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import ContactForm from "@/components/ContactForm";
+import { business } from "@/lib/business";
+import { getAlternates } from "@/lib/i18n";
 
 
 export const metadata: Metadata = {
   title: "Contact",
   description:
     "Contact Mehmet Şimşek about AI architecture, consulting, generative AI, intelligent agents, training and speaking opportunities.",
-  alternates: {
-    canonical: "/contact",
-  },
+  alternates: getAlternates("/contact", "en"),
 };
 export default function ContactPage() {
   return (
@@ -36,7 +36,13 @@ export default function ContactPage() {
           </h2>
 
           <p className="text-gray-500 mt-3">
-            Tell me a little about what you&apos;re working on.
+            Tell me a little about what you&apos;re working on, or email me at{" "}
+            <a
+              href={`mailto:${business.email}`}
+              className="font-medium text-blue-600 underline underline-offset-4"
+            >
+              {business.email}
+            </a>.
           </p>
         <ContactForm />
           
@@ -100,4 +106,4 @@ export default function ContactPage() {
       </div>
     </main>
   );
-}
+}

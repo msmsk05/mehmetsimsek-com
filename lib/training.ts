@@ -294,6 +294,10 @@ export const additionalTrainingGroups = [
 
 export const trainingCredentials = [
   {
+    organization: "Microsoft",
+    name: "Microsoft Certified Trainer (MCT)",
+  },
+  {
     organization: "Microsoft Certified",
     name: "Agentic AI Business Solutions Architect Expert",
   },

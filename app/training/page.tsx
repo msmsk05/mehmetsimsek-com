@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import TrainingCatalog from "@/components/TrainingCatalog";
+import { getAlternates } from "@/lib/i18n";
 import {
   additionalTrainingGroups,
   trainingCredentials,
@@ -12,8 +13,13 @@ export const metadata: Metadata = {
   },
   description:
     "Hands-on technical training in agentic AI, Microsoft Foundry, Azure AI, Copilot, Google Cloud, Google ADK, Gemini, MCP, A2A and enterprise automation.",
-  alternates: {
-    canonical: "/training",
+  alternates: getAlternates("/training", "en"),
+  openGraph: {
+    title: "AI, Cloud & Agentic AI Training | Mehmet Şimşek",
+    description:
+      "Hands-on technical training in agentic AI, Microsoft Foundry, Azure AI, Copilot and Google Cloud.",
+    type: "website",
+    url: "/training",
   },
 };
 

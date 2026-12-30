@@ -1,0 +1,189 @@
+---
+title: "MCP Goes Stateless: What the New Specification Means for Enterprise AI"
+description: "The 2026-07-28 version of the Model Context Protocol removes sessions and tightens authorization. Here is what changed, what can break, and how to plan the move."
+date: "2026-12-30"
+category: "AI Architecture"
+tags:
+  - MCP
+  - Agentic AI
+  - AI Architecture
+  - AI Security
+  - Enterprise AI
+---
+
+The Model Context Protocol (MCP) has become a common way to connect AI applications to tools and data.
+
+Its first versions worked well on a developer's laptop. Running them behind a load balancer, across several servers and under enterprise security rules was harder.
+
+The version published on 28 July 2026 addresses that directly. It removes sessions from the protocol, makes requests easier to route and strengthens authorization.
+
+It also breaks compatibility between some clients and servers. If your organization runs MCP servers, this version deserves a plan.
+
+## MCP in One Minute
+
+Without a shared protocol, every AI application needs its own integration with every system.
+
+MCP places a standard interface between them:
+
+```text
+AI Application (MCP client)
+        |
+        v
+    MCP Server
+        |
+   +----+-----+-----------+
+   |          |           |
+   v          v           v
+ CRM API   Database   Documents
+```
+
+The server describes its tools. The client discovers them, and the model can request them when a task needs them.
+
+## The Main Change: No More Sessions
+
+In earlier versions, a client and server began with a handshake. Over HTTP, the server could then assign a session ID that the client sent with every later request.
+
+That created an operational problem. If the session lived in the memory of one server instance, the next request had to reach the same instance, or all instances had to share a session store.
+
+The new version removes both the handshake and the session ID. Every request carries what the server needs to understand it:
+
+```text
+POST /mcp HTTP/1.1
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: tools/call
+Mcp-Name: get_order_status
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "get_order_status",
+    "arguments": { "order_id": "A-1042" },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "support-assistant",
+        "version": "1.0"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+```
+
+Any instance can now answer any request.
+
+The method and tool name are also in the HTTP headers. A gateway can route, limit or block a specific tool without reading the request body.
+
+## Stateless Does Not Mean Without State
+
+Real processes still have state. A shopping basket, an approval or a report in progress has to live somewhere.
+
+The difference is that this state is now visible. The server creates a handle, such as `basket_id`, and returns it. The model passes it back as an ordinary argument in the next call.
+
+This is easier to log and debug. It also introduces a security requirement:
+
+> **A handle identifies something. It does not prove who is asking.**
+
+If an attacker obtains someone else's `basket_id`, the server must still refuse the request. The official security guidance recommends random handles that are tied to the authenticated user on the server.
+
+## Other Changes Worth Knowing
+
+| Change | Why it matters |
+| --- | --- |
+| Servers can ask for more input by returning a result that the client answers in a retry | No connection has to stay open while a person decides |
+| Lists of tools and resources include caching information | Fewer repeated requests |
+| Long-running work moves to an official Tasks extension | A slow job can return a task ID and be checked later |
+| Clients must validate the issuer of an authorization response when it is present | Protects against mixing up authorization servers |
+| Dynamic Client Registration is deprecated in favor of Client ID Metadata Documents | Changes how clients introduce themselves to an identity system |
+| Roots, Sampling and Logging are deprecated | They still work, but new implementations should not use them |
+
+The project also adopted a deprecation policy with a minimum period of twelve months. That makes MCP easier to plan around.
+
+## What Can Break
+
+The specification calls versions with the old handshake **legacy** and the new version **modern**. An implementation that supports both is **dual-era**.
+
+| Client | Server | Result |
+| --- | --- | --- |
+| Modern | Modern | Works |
+| Legacy | Modern only | Fails |
+| Modern only | Legacy | Fails |
+| Legacy | Dual-era | Works |
+| Dual-era | Legacy | Works |
+
+The practical conclusion is simple. If you do not control every client that connects to your server, **support both versions during the transition**.
+
+## A Migration Plan
+
+### 1. List what you have
+
+Record each MCP server, its owner, the clients that use it, the SDK version and the systems it can reach. Include servers that run locally on developers' machines.
+
+### 2. Find hidden state
+
+Search for code that uses the session ID or keeps information in memory between calls. This is usually where the real migration work is.
+
+### 3. Replace sessions with explicit handles
+
+Store the state in a database or cache, return a random handle, and check on every call that it belongs to the authenticated user.
+
+### 4. Move away from deprecated features
+
+- Instead of **Roots**, pass files or directories as tool parameters or configuration
+- Instead of **Sampling**, call the model provider directly
+- Instead of **Logging**, use standard error output for local servers or OpenTelemetry
+
+### 5. Test every combination you support
+
+Test old and new clients against the upgraded server. Then run at least two server instances behind a load balancer and confirm that consecutive requests can reach different ones.
+
+### 6. Remove legacy support deliberately
+
+Measure how many requests still use the old version. Set an end date when you know who will be affected.
+
+## Security Still Needs a Design
+
+A better protocol does not make a tool safe by itself. Before an MCP server reaches production, check these points:
+
+- **Tokens:** accept only tokens that were issued for this MCP server. Do not forward a client's token to another API
+- **Scopes:** start with read-only access and request more only when an operation needs it
+- **Authorization:** check the user's rights for every call, on the server, not in the prompt
+- **Tool design:** prefer `get_order_status` over a general `run_sql` tool
+- **Approval:** ask a person before actions that are costly, sensitive or hard to reverse
+- **Tool results:** treat returned text as data. A document can contain instructions aimed at the model
+- **Logging:** record who called which tool, for which purpose and with what result
+
+The model may suggest an action. The server must decide whether it is allowed.
+
+## Should You Move Now?
+
+| Situation | Sensible approach |
+| --- | --- |
+| Starting a new remote MCP server | Build on the new version, and check that your clients support it |
+| Running a server that suffers from session problems | Prioritize the move |
+| Running a stable internal server with known clients | Plan it, without rushing |
+| Offering a server to external customers | Support both versions first |
+| Calling one API from one application | Consider whether you need MCP at all |
+
+The last row is easy to forget. A direct API call is still a good solution when there is one application and one integration.
+
+## Final Thoughts
+
+The new MCP specification makes AI integrations look more like ordinary web services: independent requests, standard headers, explicit state and established authorization.
+
+That is good news for enterprise teams, because they already know how to operate, secure and monitor web services.
+
+Begin with an inventory and look for hidden state. Those two steps will tell you how large your migration really is.
+
+If your team wants to learn this in practice, I offer training on [MCP and A2A for enterprise agents](/training). For a review of an existing design, see [consulting](/consulting).
+
+## Sources
+
+- [MCP blog: The 2026-07-28 Specification](https://blog.modelcontextprotocol.io/posts/2026-07-28/)
+- [MCP specification: Key changes](https://modelcontextprotocol.io/specification/2026-07-28/changelog)
+- [MCP specification: Versioning and compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
+- [MCP documentation: Security best practices](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices)

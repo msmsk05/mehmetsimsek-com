@@ -98,4 +98,74 @@ This creates a more natural multi-turn customer-support experience without requi
 
 ### Company Knowledge Grounding
 
-Nova receives a dedicated NovaCare knowledge layer containing fictional
+Nova receives a dedicated NovaCare knowledge layer containing fictional information about products, prices, shipping, returns, refunds, damaged products, subscriptions, warranties, payments and demo orders.
+
+The assistant is instructed to treat this knowledge as the source of truth for NovaCare-specific questions, and not to invent information that is missing.
+
+The knowledge is supplied directly in the model instructions. For a small, stable set of company information, this is simpler than introducing a vector database or a larger retrieval architecture.
+
+### Demo Order Lookups
+
+Three fictional orders are included so that order-related conversations can be demonstrated:
+
+```text
+NC-1042   NovaBand     Shipped
+NC-2088   NovaSleep    Delivered
+NC-3155   NovaBottle   Processing
+```
+
+For any other order number, Nova is instructed to explain that the demonstration cannot access live order records instead of guessing a status.
+
+### Safeguards Against Fabricated Information
+
+A support assistant that sounds confident but invents an order status is worse than one that admits a limitation.
+
+Nova's instructions therefore tell the assistant to:
+
+- Never claim access to live customer accounts, orders, payments, inventory or shipping systems
+- Share demo order details only when the customer provides an exact demo order number
+- Use the supplied company knowledge as the source of truth
+- Ask a short follow-up question when more information is needed
+
+## Architecture
+
+```text
+Customer
+   |
+   v
+NovaCare Chat Interface
+   |
+   |  Conversation history
+   v
+Next.js API Route
+   |
+   |  Nova instructions + company knowledge
+   v
+Azure OpenAI (GPT-5-mini)
+   |
+   v
+Generated Response
+   |
+   v
+NovaCare Chat Interface
+```
+
+The browser never communicates directly with Azure OpenAI. Requests go through a server-side route, which validates the messages, applies the instructions and calls the model.
+
+Azure credentials are read from server-side environment variables and are not included in the client-side code.
+
+## Current Limitations
+
+NovaCare is a focused portfolio demonstration rather than a production commerce platform.
+
+It does not connect to real customer accounts, order databases, carrier tracking, payment systems, inventory or refund systems.
+
+A production version would need customer authentication, integration with those systems, monitoring, evaluation and a clear path to a human agent.
+
+## Outcome
+
+The finished project is a working AI support assistant that handles multi-turn conversations, answers from company-specific knowledge and is designed to be clear about what it cannot do.
+
+**Live demo:** [Open NovaCare](https://customer-ai-assistant.vercel.app/)
+
+**Source code:** [View source code on GitHub](https://github.com/msmsk05/customer-ai-assistant)
