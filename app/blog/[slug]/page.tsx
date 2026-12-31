@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MDXRemote } from "next-mdx-remote-client/rsc";
 import remarkGfm from "remark-gfm";
+import ExplainerVideo from "@/components/ExplainerVideo";
 import {
   getAllPosts,
   getPostBySlug,
@@ -280,6 +281,7 @@ const breadcrumbJsonLd = {
           >
             <MDXRemote
               source={post.content}
+              components={{ ExplainerVideo }}
               options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }}
             />
           </div>

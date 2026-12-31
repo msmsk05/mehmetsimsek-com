@@ -1,0 +1,234 @@
+---
+title: "RAG vs Agentic RAG: Start with the Pipeline, Add the Loop When You Need It"
+description: "How standard RAG and agentic RAG work, what the agent loop costs, and how to decide with your own questions whether you need it. With a one-minute video."
+date: "2026-12-31"
+category: "AI Architecture"
+tags:
+  - RAG
+  - Agentic RAG
+  - Retrieval Systems
+  - AI Architecture
+  - AI Engineering
+---
+
+Retrieval-Augmented Generation (RAG) lets a language model answer from your documents instead of only from its training data.
+
+Agentic RAG goes a step further. An agent decides what to search for, checks what came back and searches again when the result is not good enough.
+
+That sounds like an upgrade. Sometimes it is. Often it adds cost and delay to a problem that a better search would have solved.
+
+<ExplainerVideo
+  src="/projects/rag-vs-agentic-rag/rag-vs-agentic-rag.mp4"
+  poster="/projects/rag-vs-agentic-rag/video-cover.jpg"
+  title="RAG vs agentic RAG in one minute"
+  description="A one-minute animated explanation of how standard RAG and agentic RAG work, and when to use each."
+  date="2026-12-31"
+  seconds="64"
+>
+
+**The short version**
+
+- **RAG is a pipeline.** One search, one answer. It is fast, cheap and predictable.
+- **Agentic RAG is a loop.** It is slower and more expensive, but it can fix a bad search.
+- **Start with the pipeline.** Add the loop when questions need several steps.
+
+The video shows how both work. The rest of this article covers how to choose between them.
+
+</ExplainerVideo>
+
+## How Standard RAG Works
+
+Standard RAG has two flows.
+
+![Standard RAG: documents are chunked, embedded and stored, then each question retrieves the closest chunks and the LLM writes the answer](/projects/rag-vs-agentic-rag/rag-pipeline.png)
+
+*Indexing prepares the documents. The query flow then runs once for every question.*
+
+**Indexing** happens before anyone asks a question. Documents are split into chunks, an embedding model turns each chunk into a vector, and the vectors are stored in a database.
+
+**The query flow** runs for every question. The question is embedded with the same model, the database returns the closest chunks, and the LLM writes an answer from them.
+
+Every question takes the same path, with one search and one answer. That makes the system easy to test, and its cost and response time easy to predict.
+
+It also explains the main weakness:
+
+> **If the search returns the wrong chunks, nothing in the pipeline notices.**
+
+The model still receives a prompt and still writes something. At best, it says that the information is missing. At worst, it gives a confident answer based on the wrong passage.
+
+My [Enterprise RAG Knowledge Assistant](/projects/enterprise-rag-platform) is a small working example of this pattern. It answers questions about fictional company policies and shows the source documents with each answer.
+
+## How Agentic RAG Works
+
+Agentic RAG puts a model in control of the search.
+
+![Agentic RAG: an agent plans, calls a tool, grades the result, and either rewrites the query or writes the answer](/projects/rag-vs-agentic-rag/agentic-rag-loop.png)
+
+*The agent repeats the search until the evidence is good enough or a limit is reached.*
+
+The agent works in four steps:
+
+1. **Plan:** decide what information is needed and which tool can provide it
+2. **Search:** call a tool, such as vector search, web search or a SQL database
+3. **Grade:** check whether the results answer the question
+4. **Rewrite or answer:** try a better query, or write the answer
+
+In simplified Python, the loop looks like this:
+
+```python
+MAX_SEARCHES = 4
+
+def answer(question):
+    evidence = []
+    step = plan(question)
+
+    for _ in range(MAX_SEARCHES):
+        evidence += run_tool(step.tool, step.query)
+        grade = grade_evidence(question, evidence)
+
+        if grade.sufficient:
+            return write_answer(question, evidence)
+
+        step = rewrite(question, evidence, grade.missing)
+
+    return explain_what_is_missing(question, evidence)
+```
+
+Two lines deserve attention.
+
+`MAX_SEARCHES` stops the agent from searching forever when the answer does not exist.
+
+The last line matters just as much. When the limit is reached, the system should say what it could not find instead of answering anyway.
+
+## What the Loop Costs
+
+Planning, grading and rewriting are usually extra model calls. The evidence also grows with every search, so later calls are often larger than earlier ones.
+
+A study presented at ACL 2026 compared agentic RAG with what the authors call *enhanced* RAG: a fixed pipeline with extra steps such as routing, query rewriting and reranking. In their cost comparison, the agentic version used on average:
+
+| Resource | Agentic compared with enhanced RAG |
+| --- | --- |
+| Input tokens | 3.3 times as many |
+| Output tokens | 1.9 times as many |
+| Time | 1.5 times as long |
+
+The quality results were mixed. The agent was better at rewriting queries. The fixed pipeline with reranking was better at selecting the right documents. The authors conclude that a well-optimized pipeline can match or exceed the agent while remaining more efficient.
+
+These numbers come from specific datasets, models and an agent with a single tool, so do not use them as a forecast for your own system. They are a good reason to measure before you choose.
+
+## When Agentic RAG Is Not Worth It
+
+### The answer is in one place
+
+"How many days per week can I work remotely?" needs one passage from one document. A second search adds time without adding information.
+
+### The search itself is the problem
+
+If the right passage exists but is not found, look at the search first. Common causes are poor chunking, missing metadata and exact terms, such as product codes, that vector search handles badly.
+
+These problems have cheaper solutions. In Anthropic's tests, adding context to each chunk and combining vector search with keyword search reduced failed retrievals from 5.7% to 2.9%. Adding a reranker brought that down to 1.9%. None of this needs an agent.
+
+### The information does not exist
+
+An agent cannot find a policy that nobody wrote. It will only take longer to discover that.
+
+### Users expect an immediate answer
+
+Every round adds waiting time. In a live chat, a good answer now can be more useful than a slightly better one later.
+
+### You may not need retrieval at all
+
+A small and stable set of information can go directly into the prompt. My [NovaCare customer assistant](/projects/customer-ai-assistant) works this way. Its product and policy information is short enough that a vector database would only add complexity.
+
+## When the Loop Earns Its Cost
+
+Agentic RAG makes sense when **the next search depends on the result of the previous one**.
+
+| Question | Why one search is not enough |
+| --- | --- |
+| "Is the supplier of our most-returned product still under contract?" | The product must be found before its supplier and contract can be looked up |
+| "How does our leave policy differ between the Netherlands and Turkey?" | It needs two separate searches and a comparison |
+| "Did last month's price change affect complaints?" | It combines a database query with a document search |
+| "Why does the export keep failing?" | The user's words may not match the documentation, so the query needs refining |
+
+The second example does not always need an agent. If you know that people often compare two countries, a fixed step that splits the question into two searches is enough. The agent becomes useful when you cannot predict the steps in advance.
+
+## There Are Steps in Between
+
+The choice is not only between a simple pipeline and a full agent.
+
+![Four steps: standard RAG, better retrieval, a router, and finally an agentic loop](/projects/rag-vs-agentic-rag/when-to-add-the-loop.png)
+
+*Move up one step only when your measurements show that the current step is not enough.*
+
+**1. Standard RAG.** Build it, collect real questions and look at where it fails.
+
+**2. Better retrieval.** Improve chunking, add keyword search and add a reranker.
+
+**3. A router.** Classify the question first, then send it to the right source or pipeline. A routed question still follows a fixed path.
+
+**4. An agentic loop.** Let the agent decide the next step, within clear limits.
+
+You can also combine them. The Adaptive-RAG research uses a small classifier to choose between no retrieval, a single search and several searches, depending on how complex the question is. Simple questions stay fast, and only difficult ones pay for the loop.
+
+## Test Whether You Need It
+
+You can answer this question with your own data.
+
+### 1. Collect real questions
+
+Take 50 to 100 questions that people really ask, including difficult ones and some that your documents cannot answer. Write down the correct answer and where it can be found.
+
+### 2. Run the pipeline and sort the failures
+
+For every wrong answer, find the cause:
+
+| What went wrong | What to try first |
+| --- | --- |
+| The right passage was not found | Better retrieval |
+| The passage was found, but the answer was still wrong | A better prompt or model |
+| The information was in another system | A router or an additional source |
+| The question needed several dependent searches | An agentic loop |
+| The information does not exist | Better documentation and a clear "I don't know" |
+
+If only a few failures are in the fourth row, an agent will not fix your system.
+
+### 3. Compare both versions on the same questions
+
+If the fourth row is large, build the loop and run the same test again. Record:
+
+- Questions the loop fixed
+- Questions the loop broke, because an agent can also turn a right answer into a wrong one
+- Cost per correct answer: total cost divided by the number of correct answers
+- Response time for typical questions and for the slowest 5%
+- How often the agent reached its search limit
+
+Look at the results per question type. The loop may help with multi-step questions and add nothing for the rest. In that case, use a router and send only the multi-step questions to the agent.
+
+For a deeper look at measuring retrieval, agent behavior and answer quality, see [How to Evaluate an Agentic RAG System Without Lying to Yourself](/blog/agentic-rag-evaluation).
+
+## If You Do Build the Loop
+
+Set these controls from the first version:
+
+- **Limits** on searches, time and cost per question
+- **Read-only access** for search tools, with the user's own permissions
+- **Logging** of every plan, query, result and grade
+- **An honest exit** when the evidence is not good enough
+- **Protection against instructions in documents**, because the agent acts on what it reads
+
+Remember that the grading step is also a model. It can approve weak evidence or reject good evidence, so test it separately.
+
+## Final Thoughts
+
+RAG and agentic RAG are not an old and a new version of the same thing. One is a fixed path and the other is a system that chooses its own path.
+
+A fixed path is easier to test, explain and pay for. Give that up only when your questions require it, and let your own failures tell you when that is.
+
+If you have a RAG system that people do not fully trust, or want to test whether an agent is worth it, see how I can help on the [consulting page](/consulting).
+
+## Sources
+
+- [Ferrazzi et al., ACL 2026: Is Agentic RAG worth it? An experimental comparison of RAG approaches](https://aclanthology.org/2026.acl-industry.5/)
+- [Anthropic: Contextual Retrieval](https://www.anthropic.com/engineering/contextual-retrieval)
+- [Jeong et al.: Adaptive-RAG, adapting retrieval to question complexity](https://arxiv.org/abs/2403.14403)
