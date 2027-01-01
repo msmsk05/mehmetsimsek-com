@@ -49,6 +49,26 @@ The goal is not simply to make fine-tuning cheaper.
 <br />
 The goal is to understand **when model adaptation is the right engineering decision**.
 <br />
+
+<ExplainerVideo
+  src="/projects/lora-qlora/lora-vs-full-fine-tuning.mp4"
+  poster="/projects/lora-qlora/lora-vs-full-fine-tuning-cover.jpg"
+  title="LoRA vs full fine-tuning in 86 seconds"
+  description="How full fine-tuning, LoRA and QLoRA work, what they cost in storage, and when to fine-tune at all."
+  date="2027-01-01"
+  seconds="86"
+>
+
+**In this video**
+
+- **Full fine-tuning** can change every weight, and each task needs its own full copy of the model.
+- **LoRA** freezes the model and trains a small adapter for each task.
+- **QLoRA** also stores the frozen weights in 4 bits to save memory.
+
+The figures come from the [LoRA](https://arxiv.org/abs/2106.09685) and [QLoRA](https://arxiv.org/abs/2305.14314) papers.
+
+</ExplainerVideo>
+
 ---
 <br />
 ## The Production Problem

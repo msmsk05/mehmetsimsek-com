@@ -39,6 +39,23 @@ AI Application (MCP client)
 
 The server describes its tools. The client discovers them, and the model can request them when a task needs them.
 
+<ExplainerVideo
+  src="/projects/mcp-stateless-enterprise-guide/mcp-vs-custom.mp4"
+  poster="/projects/mcp-stateless-enterprise-guide/mcp-vs-custom-cover.jpg"
+  title="MCP vs custom integrations in 76 seconds"
+  description="How custom integrations and the Model Context Protocol (MCP) connect AI apps to tools, and when each makes sense."
+  date="2027-01-01"
+  seconds="76"
+>
+
+**In this video**
+
+- **Custom integrations:** every app connects to every tool with its own code.
+- **MCP:** each app adds one client and each tool gets one server.
+- **When it pays off:** when many apps share many tools. For one app and one or two tools, a direct API call is simpler.
+
+</ExplainerVideo>
+
 ## The Main Change: No More Sessions
 
 In earlier versions, a client and server began with a handshake. Over HTTP, the server could then assign a session ID that the client sent with every later request.
