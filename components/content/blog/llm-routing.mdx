@@ -1,0 +1,283 @@
+---
+title: "LLM Routing: When One Model Is Enough and When to Add a Router"
+description: "How an LLM router works, how to choose a routing method, what it really saves, and how to test it before it touches your users. With a one-minute video."
+date: "2027-01-01"
+category: "AI Architecture"
+tags:
+  - LLM Routing
+  - AI Architecture
+  - Cost Optimization
+  - Reliability
+  - AI Engineering
+---
+
+Most AI applications start with one large model behind every request. A question about opening hours takes the same path, at the same price per token, as a question that needs real reasoning.
+
+LLM routing changes that. A router looks at each request first and sends easy ones to a small, cheap model and hard ones to a large model.
+
+The idea is simple. The difficult part is knowing which requests are easy, and noticing when the router gets it wrong.
+
+<ExplainerVideo
+  src="/projects/llm-routing/llm-routing.mp4"
+  poster="/projects/llm-routing/video-cover.jpg"
+  title="One model vs LLM router in one minute"
+  description="A one-minute animated explanation of how a single-model setup and an LLM router work, and when to use each."
+  date="2027-01-01"
+  seconds="58"
+>
+
+**The short version**
+
+- **One model is simple.** There is nothing extra to maintain, but every request pays the full price.
+- **A router saves money on easy requests.** A wrong choice can mean a weaker answer.
+- **Start with one model.** Add a router when traffic grows and many requests are easy.
+
+The video shows how both work. The rest of this article covers how to choose a routing method, test it and prepare for failures.
+
+</ExplainerVideo>
+
+## How LLM Routing Works
+
+A router is a decision step between your application and two or more models.
+
+![LLM routing: a router sends each request to a small or a large model, and a fallback sends it to a backup model when one fails](/projects/llm-routing/llm-routing-flow.png)
+
+*The router chooses a model for each request. The fallback is a separate path for when that model fails.*
+
+People use the word "routing" for three different things. They solve different problems, so it helps to keep them apart:
+
+| Type | The question it answers | What you gain |
+| --- | --- | --- |
+| Model routing | Which model is good enough for this request? | Lower cost, often faster answers |
+| Load balancing | Which copy of the same model has capacity? | Fewer rate-limit errors |
+| Fallback | What happens when the chosen model fails? | Availability |
+
+You can have any one of these without the others. If your only worry is an outage, you need a fallback and not a router that judges difficulty.
+
+## Four Ways to Choose a Model
+
+### 1. Rules
+
+Use what your application already knows: which feature sent the request, how long the input is, or which customer plan it belongs to.
+
+Rules are fast, free to run and easy to explain. If one button in your product always creates a short summary, you don't need AI to decide where that request goes. My article on [rules engines and LLMs](/blog/jev-vs-llm) explains why fixed logic is often the better choice for decisions like this.
+
+Their weakness is the open text box. A short question can be very hard.
+
+### 2. Embeddings
+
+Turn the request into a vector and compare it with example requests whose best model you already know. The new request follows its closest examples.
+
+This works well when your traffic falls into recognizable groups. A 2025 study found that a well-tuned version of this simple approach matched, and often beat, more complex trained routers.
+
+Keep in mind that embeddings mainly capture what a request is about. Two questions about the same contract can look almost the same and differ a lot in difficulty.
+
+### 3. A small classifier
+
+Train a small model to predict whether the small LLM will answer well enough. It can pick up signals that are hard to write down as rules.
+
+It also needs labeled examples, and new ones when your traffic or your models change.
+
+### 4. A cascade
+
+A cascade doesn't predict anything. It asks the small model first, checks the answer, and only calls the large model when the answer isn't good enough.
+
+![A router decides before the answer is written. A cascade checks the small model's answer and only then decides whether to use the large model](/projects/llm-routing/router-vs-cascade.png)
+
+*A router judges the question. A cascade judges the answer.*
+
+This is useful when answers are easy to check, such as code that must pass a test or data that must match a schema. When checking is difficult, the cascade can accept weak answers. Hard requests are also slower, because they wait for two models.
+
+### Which one should you start with?
+
+| Your situation | Start with |
+| --- | --- |
+| The application already knows the type of task | Rules |
+| Free text, but clear groups of questions | Embeddings |
+| Free text, mixed difficulty and labeled examples | A classifier |
+| Answers can be checked automatically | A cascade |
+
+You can combine them. Let rules handle the obvious cases and use a learned method only for the rest:
+
+```python
+def choose_model(request):
+    if request.task in SIMPLE_TASKS:
+        return "small"
+
+    if request.input_tokens > SMALL_MODEL_LIMIT:
+        return "large"
+
+    score = difficulty(request.text)
+    return "large" if score >= THRESHOLD else "small"
+```
+
+`THRESHOLD` is the most important line. A lower value sends more requests to the large model, which is safer and more expensive. It is a business decision as much as a technical one, so set it with test results and review it regularly.
+
+## What a Router Really Saves
+
+The best-known results come from RouteLLM, a research project that routed between GPT-4 Turbo and the smaller Mixtral 8x7B. Compared with sending everything to GPT-4, it reported these savings while keeping 95% of GPT-4's performance:
+
+| Benchmark | Type of questions | Cost reduction |
+| --- | --- | --- |
+| MT Bench | Open conversation | More than 85% |
+| MMLU | Multiple-choice knowledge | 45% |
+| GSM8K | Math problems | 35% |
+
+The same project saved very different amounts depending on the questions. On MMLU, the routers were close to random at first. They only became useful after the team added about 1,500 labeled examples of that type.
+
+Newer research is more careful. LLMRouterBench, published in the Findings of ACL 2026, compared ten routing methods under the same conditions. The best ones cut cost by up to 31.7% while matching the best single model. Several others, including a commercial router, did not reliably beat that single model.
+
+So don't copy a percentage from someone else's benchmark. Calculate your own.
+
+### A quick calculation
+
+Suppose a request costs 10 units on the large model and 1 unit on the small one, and the router adds 0.2 units per request. These are example numbers, not real prices.
+
+| Situation | Cost per request | Saving |
+| --- | --- | --- |
+| Large model only | 10 | None |
+| Router, 60% of requests go to the small model | 4.8 | 52% |
+| The same, but 1 in 10 small answers must be redone by the large model | 5.4 | 46% |
+| Router, only 10% go to the small model | 9.3 | 7% |
+
+Two things decide the result: **how many requests are truly easy**, and **how often the small model's answer has to be redone**.
+
+The table leaves out the most expensive case, which is a weak answer that nobody notices.
+
+## When a Router Is Not Worth It
+
+### Your bill is small
+
+Building, testing and monitoring a router takes time. If the monthly saving is lower than the cost of a few hours of engineering, keep one model.
+
+### Most requests are hard
+
+With 10% easy traffic, even a perfect router saves very little.
+
+### One smaller model is good enough for everything
+
+Test this first. If a cheaper model passes your quality bar on all requests, switch to it. You get the saving without the router.
+
+If it almost passes on one narrow task, a better prompt or [fine-tuning with LoRA](/blog/lora-qlora) may close the gap.
+
+### Your prompt is the expensive part
+
+If every request carries thousands of unnecessary tokens, fix that first. A shorter prompt saves money on every model.
+
+### A wrong answer is expensive
+
+For legal, medical or financial decisions, a small saving per request may not justify a higher chance of a weak answer. Send those requests to your strongest option with a simple rule.
+
+## Test the Router Before You Trust It
+
+A router can look successful because costs go down. Quality can go down too, and no error message will tell you.
+
+### 1. Run both models on the same requests
+
+Take a few hundred real requests, remove personal data, and let both models answer all of them. Score each answer with the same criteria. Now you know for every request whether the small model was good enough.
+
+This set tells you the best possible saving before you build anything. If the small model is good enough for only 15% of requests, you can stop here.
+
+### 2. Compare with simple alternatives
+
+A router should beat all three of these:
+
+- **Always the large model:** your quality reference
+- **Always the small model:** your cost reference
+- **A random split** with the same share of small and large requests
+
+The random split is the one people forget. If your router sends 60% to the small model and its quality is no better than sending a random 60%, it has learned nothing.
+
+### 3. Count both kinds of mistakes
+
+| Mistake | What happens | How you notice |
+| --- | --- | --- |
+| A hard request goes to the small model | A weaker answer | Only by checking quality |
+| An easy request goes to the large model | Money is wasted | It shows on the bill |
+
+The first one usually matters more, so report the two numbers separately. Then move the threshold, measure again, and choose the point where the quality is still acceptable.
+
+### 4. Look at each group of requests
+
+An average can hide a problem. The router may work well in English and badly in Dutch, or well for short questions and badly for questions with an attachment. Check your important groups one by one.
+
+### 5. Go live in steps
+
+First, run the router in shadow mode: it makes a decision and you log it, but the large model still answers. Then send it a small part of the traffic. Keep sending a small sample of "easy" requests to both models, so you can see when quality changes.
+
+Test again whenever you change a model, a prompt or the router. A newer small model may be able to handle far more than the old one.
+
+The general method for building a test set and using a model as a judge is in [How to Evaluate an Agentic RAG System Without Lying to Yourself](/blog/agentic-rag-evaluation). It applies here too.
+
+## Fallback Needs Its Own Design
+
+Having several models doesn't give you a backup automatically. Someone has to decide what happens when one of them fails.
+
+![Four steps when a model fails: retry, pause the failing model, use a backup model, and finally give a clear error](/projects/llm-routing/fallback-steps.png)
+
+*A retry comes first and a clear error comes last. The backup in step 3 is the part that needs testing.*
+
+Get these points right:
+
+- **Retry only temporary errors.** A timeout or rate limit may disappear. An invalid request will fail every time.
+- **Set a limit for the total time.** Three attempts of 20 seconds each keep a user waiting for a minute before the fallback even starts.
+- **Stop calling a model that keeps failing.** Pause it for a short time, so new requests go straight to the backup.
+- **Choose a backup that can't fail for the same reason.** Two models from one provider may go down together.
+- **Test your prompts on the backup.** Another model may format answers or call tools differently.
+- **Check where the data goes.** The backup provider must be approved for the same data as the main one.
+- **Plan for answers that stop halfway.** If the user has already seen half an answer, you can't quietly start again with another model.
+- **Don't repeat actions.** If the first model already sent an email or created an order, the backup must not do it again.
+
+Input that is too long needs its own path. Retrying won't help, and the backup must accept a longer input than the first model.
+
+Finally, switch the main model off in a test environment and watch what happens. A fallback that has never been used is only a plan.
+
+## Conversations Make Routing Harder
+
+Routing one question is easy to reason about. In a conversation, each new message also carries everything said before it.
+
+Many providers offer prompt caching, which makes that repeated text much cheaper. At Anthropic, for example, reading cached text costs a tenth of the normal input price or less. But each model has its own cache. When the router moves a long conversation to another model for the first time, that model has to process the full history at the normal price or higher.
+
+That doesn't make routing wrong. LiteLLM, which offers a router itself, reports that routing combined with caching was cheaper than caching with one fixed model in all four of its tests, three of which did not use real provider billing. It does mean you should:
+
+- Include cached prices in your cost calculation
+- Measure the cost of a full conversation, not of a single message
+- Consider keeping one model per conversation when a steady tone matters or when models handle the history differently
+
+Agents have the same issue. They make many calls with a growing history, so choosing a model per task is often easier to control than choosing one per step.
+
+## What to Log and Protect
+
+For every request, record the chosen model, the reason or score, the router version, whether a fallback was used, the cost and the response time. Without this, you can't explain why two similar questions got different answers.
+
+Also treat the router as something people may try to influence. Researchers have shown that adding a short, specially made piece of text to a request can push several routers to choose the expensive model. Set a spending limit per user, and never use the router as a security control.
+
+## A Sensible Order
+
+1. **Start with one model** and log real requests.
+2. **Add a fallback** if an outage would hurt. You don't need a router for that.
+3. **Try a smaller model for everything.** It may be enough.
+4. **Add rules** for tasks that are clearly simple.
+5. **Add a learned router** only for the requests that rules can't separate, and only if your test shows a real saving.
+
+Many teams can stop at step four.
+
+## Final Thoughts
+
+A router doesn't make your models better. It spends your budget differently, and it adds one more decision that can be wrong.
+
+That is a good trade when you have many requests, a large share of them is easy, and you can measure quality. If one of those is missing, a single well-chosen model with a tested fallback is the stronger design.
+
+If your AI costs are growing faster than its value, or you want to test whether routing would help, see how I can work with you on the [consulting page](/consulting).
+
+## Sources
+
+- [LMSYS: RouteLLM, an open-source framework for cost-effective LLM routing](https://lmsys.org/blog/2024-07-01-routellm/)
+- [Li et al., Findings of ACL 2026: LLMRouterBench, a benchmark and unified framework for LLM routing](https://aclanthology.org/2026.findings-acl.1881/)
+- [When Simple kNN Beats Complex Learned Routers](https://arxiv.org/abs/2505.12601)
+- [Chen et al.: FrugalGPT, the paper that describes LLM cascades](https://arxiv.org/abs/2305.05176)
+- [Shafran et al.: Rerouting LLM Routers](https://arxiv.org/abs/2501.01818)
+- [LiteLLM documentation: retries, cooldowns and fallbacks](https://docs.litellm.ai/docs/router/learn/reliability)
+- [LiteLLM documentation: routing and prompt caching](https://docs.litellm.ai/docs/auto_router/prompt_caching)
+- [Anthropic documentation: prompt caching prices](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+- [Claude Code documentation: each model has its own cache](https://code.claude.com/docs/en/prompt-caching)

@@ -1,0 +1,248 @@
+---
+title: "Prompt vs Context Engineering: Decide What the Model Sees"
+description: "How prompt engineering and context engineering differ, how to budget a context window, what to keep, trim or summarize, and how to test it. With a one-minute video."
+date: "2027-01-01"
+category: "AI Engineering"
+tags:
+  - Context Engineering
+  - Prompt Engineering
+  - AI Agents
+  - LLM
+  - AI Engineering
+---
+
+Prompt engineering is about how you write the instructions for a model.
+
+Context engineering is about everything the model sees when it answers: the instructions, but also documents, memory, tool results and the conversation so far.
+
+The difference matters because many wrong answers are not caused by a badly written prompt. The model never saw the right information, or could not find it among everything else.
+
+<ExplainerVideo
+  src="/projects/prompt-vs-context-engineering/prompt-vs-context.mp4"
+  poster="/projects/prompt-vs-context-engineering/video-cover.jpg"
+  title="Prompt vs context engineering in one minute"
+  description="A one-minute animated explanation of how prompt engineering and context engineering work, and when to use each."
+  date="2027-01-01"
+  seconds="68"
+>
+
+**The short version**
+
+- **Prompt engineering writes the instructions.** For a one-off task, that is often enough.
+- **Context engineering chooses everything the model sees.** Agents, long chats and private data need it.
+- **The prompt still matters.** It is one part of the context.
+
+The video shows how both work. The rest of this article covers how to fill a context window on purpose, and how to test the result.
+
+</ExplainerVideo>
+
+## How the Two Differ
+
+A prompt is a text you write once and improve over time. It usually contains a role, a task, rules, an example and an output format.
+
+A context is built by code, again and again. A language model does not remember the previous call. Whatever it needs must be in the context of this one.
+
+![Context engineering: instructions, documents, memory, tool results and history pass through select, trim and summarize steps into the context window, and the result of each step feeds the next call](/projects/prompt-vs-context-engineering/context-pipeline.png)
+
+*The context is rebuilt before every model call. In an agent, the result of one step becomes input for the next.*
+
+| | Prompt engineering | Context engineering |
+| --- | --- | --- |
+| Main question | How do I say it? | What should the model see now? |
+| What you work on | A text | A pipeline that builds the input |
+| When it changes | When you edit it | On every call |
+| Typical failure | The model misunderstands the task | The facts are missing, outdated or buried |
+| How you fix it | Rewrite, add an example | Change what goes in, what stays out and in what order |
+
+A quick way to tell which problem you have is to read the exact input the model received:
+
+> **Could a careful person give the right answer using only this text?**
+
+If not, rewriting the instructions will not help. The context needs work. If a person could answer but the model does not, look at the prompt, the amount of noise around the facts, or the model itself.
+
+## Why You Should Not Just Fill the Window
+
+Context windows have become very large, so it is tempting to send everything. There are good reasons not to.
+
+**Quality can drop.** Chroma tested 18 models and found that results became less reliable as the input grew, even on simple tasks. In one experiment, models answered questions about a chat history. One version contained only the relevant parts, about 300 tokens on average. The other contained the full history, about 113,000 tokens. Every model did significantly better with the short version.
+
+**Position can matter.** An earlier study, *Lost in the Middle*, found that models used information best at the beginning or end of a long input. For GPT-3.5-Turbo, accuracy fell by more than 20 percentage points when the relevant document was in the middle. Those models are old now, so treat this as something to test, not as a fixed rule.
+
+You also pay for input tokens, and longer inputs usually take longer to process. An agent repeats that cost on every step.
+
+A large window is useful when a task really needs it. It is a limit, not a target.
+
+## Give the Context a Budget
+
+Decide how much space each part may use before you start tuning. Without a budget, the parts that grow by themselves, mostly history and tool results, push out the parts that matter.
+
+Here is an example for a support agent. The numbers only show the idea. They are a starting point to test, not a recommendation.
+
+![Example budget of 32,000 tokens: instructions 1,500, tool definitions 2,500, documents 10,000, tool results 8,000, summary and memory 1,500, recent messages 5,000 and a reserve of 3,500](/projects/prompt-vs-context-engineering/context-budget.png)
+
+*An example budget of 32,000 input tokens, set by the team and well below what many models accept.*
+
+| Part | Budget | When it does not fit |
+| --- | --- | --- |
+| Instructions | 1,500 | Remove rules that no test needs |
+| Tool definitions | 2,500 | Offer only the tools this task needs |
+| Retrieved documents | 10,000 | Keep the highest-ranked passages |
+| Tool results | 8,000 | Keep the needed fields, clear old results |
+| Summary and memory | 1,500 | Shorten the summary again |
+| Recent messages | 5,000 | Move the oldest ones into the summary |
+| Reserve | 3,500 | Leave it empty for unusually long inputs |
+
+Three habits make a budget work:
+
+- **Count with the tokenizer of your model.** The same text can have a different number of tokens in another model.
+- **Leave room for the answer.** With many models, input and output share the same window.
+- **Cut in a fixed order.** Decide in advance what goes first. The user's question and the safety rules never do.
+
+## Keep, Trim, Summarize or Leave Out
+
+Every piece of information gets one of four treatments.
+
+| Treatment | Use it for | Example |
+| --- | --- | --- |
+| **Keep word for word** | Anything where the exact wording matters | Rules, the current question, IDs, amounts, decisions |
+| **Trim** | Long output with a few useful parts | An API response with 80 fields, of which you need five |
+| **Summarize** | Older information where the meaning is enough | The first 20 messages of a long chat |
+| **Leave out, but keep a reference** | Anything the model can look up again | A file path, a ticket number, a saved query |
+
+### Trim before you summarize
+
+Trimming is simple code. It is cheap, and it cannot invent anything. A summary is another model call, and it can lose a detail or get one wrong.
+
+A 2025 study compared both methods on software engineering agents. The simple method replaced older tool output with a short placeholder and kept the agent's own reasoning and actions. It cut the cost by about half compared with doing nothing, and generally solved about as many tasks as summarizing with a model.
+
+That does not settle it for every system. Software agents produce long tool output, which suits this method. In a small extra test with a different agent, summarizing did better. Start with trimming, then check whether a summary adds anything.
+
+### Write summaries that keep the facts
+
+"The customer had a problem with an order" is a summary nobody can use. Tell the model what must survive:
+
+- Decisions, and the reason for them
+- Names, IDs, dates and amounts, copied exactly
+- Questions that are still open
+- What was already tried and did not work
+
+Keep the original messages in your own storage. If a summary turns out to be wrong, you can build a new one.
+
+Anthropic gives useful advice for tuning such a summary: first make sure it captures everything relevant, then remove what is not needed. Doing it the other way around hides the details you lost.
+
+### Remove outdated information
+
+Old facts can do more harm than missing ones, because the model cannot see that they are old. If the customer changed the delivery address, the earlier address should not still be in the context without a note.
+
+Store a date with every memory. When two facts conflict, resolve it in your code and do not leave it to the model.
+
+## Build It in One Place
+
+Put all of this in one function. In simplified Python:
+
+```python
+INPUT_BUDGET = 32_000
+
+def build_context(question, state):
+    context = [
+        state.instructions,
+        state.tool_definitions,
+        state.summary,
+        *select_documents(question, state.user, max_tokens=10_000),
+        *trim_tool_results(state.tool_results, max_tokens=8_000),
+        *state.recent_messages,
+        question,
+    ]
+
+    if count_tokens(context) > INPUT_BUDGET:
+        context = cut_in_fixed_order(context, INPUT_BUDGET)
+
+    log_context(state.run_id, context)
+    return context
+```
+
+Three details are easy to miss.
+
+**The order is deliberate.** Instructions and tool definitions rarely change, so they come first. Prompt caching at providers such as OpenAI and Anthropic reuses the beginning of an input when it is identical to an earlier one, which lowers cost. A timestamp on the first line is enough to lose that benefit.
+
+**`select_documents` receives the user.** Check access rights before text enters the context. An instruction such as "do not mention confidential documents" is not access control.
+
+**`log_context` stores what the model saw.** Without it, you cannot explain a wrong answer afterwards. Protect these logs like the data they contain.
+
+Retrieved documents and tool results can also contain text that looks like an instruction. Mark them clearly as data, and limit what the agent is allowed to do.
+
+## Test a Context Change
+
+A context change is a code change, so test it like one.
+
+### 1. Collect cases that depend on context
+
+Take 30 to 50 real tasks. Include long conversations, questions with similar but wrong documents, facts that changed halfway, and questions your data cannot answer.
+
+### 2. Find the cause of every failure
+
+Read the logged context for each wrong answer:
+
+| What you see in the context | What to change first |
+| --- | --- |
+| The fact is missing | Retrieval, or the source itself |
+| It was there earlier, but was cut or summarized away | The budget or the summary |
+| It is there, next to a conflicting or older version | Memory and document updates |
+| It is there, but surrounded by a lot of irrelevant text | Selection and trimming |
+| It is there and easy to find | The prompt or the model |
+
+Only the last row is mainly a prompt problem.
+
+### 3. Change one thing and compare
+
+Run the same cases with the old and the new version. Model output varies, so run each case several times. Record:
+
+- Cases that were fixed, and cases that broke
+- Input tokens and cost per completed task, not only per call
+- Response time
+- Results for short and long conversations separately
+
+Cost per task matters because a smaller context can backfire. If you remove something the agent needs, it may take extra steps to find it again.
+
+### 4. Remove parts on purpose
+
+Take out one part at a time and run the test again. If nothing gets worse without it, you may not need it. This is often the fastest way to a shorter context.
+
+For measuring retrieval, agent behavior and answer quality in more depth, see [How to Evaluate an Agentic RAG System Without Lying to Yourself](/blog/agentic-rag-evaluation).
+
+## When a Good Prompt Is Enough
+
+Context engineering is extra software to build and maintain. Do not start there by default.
+
+![Four steps: a clear prompt, fixed reference text, retrieval, and finally a full context pipeline](/projects/prompt-vs-context-engineering/when-to-add-context.png)
+
+*Move up one step only when the current step fails your tests.*
+
+**1. A clear prompt.** Rewriting an email, classifying a message or extracting fields from one document. Everything the model needs is in the request.
+
+**2. Fixed reference text.** A small, stable set of facts can go directly into the prompt. My [NovaCare customer assistant](/projects/customer-ai-assistant) works this way, because its product and policy information is short.
+
+**3. Retrieval.** The information is too large or changes too often, so you select the relevant parts for each question. [RAG vs Agentic RAG](/blog/rag-vs-agentic-rag) explains how to choose the right form.
+
+**4. A full context pipeline.** The system takes many steps, uses tools or holds long conversations. Now history and tool results grow with every step, and something has to manage them.
+
+If one agent still needs too much at once, the work can be split so that each agent gets its own smaller context. [Agentic AI Design Patterns](/blog/agentic-ai-design-patterns) covers that option.
+
+## Final Thoughts
+
+Prompt engineering did not go away. Clear instructions are still the first thing to get right, and the cheapest thing to change.
+
+But once a system has documents, tools and memory, the better question is not "how do I phrase this?" It is "what does the model need to see right now, and what can I leave out?"
+
+Start by logging the exact context behind your next ten wrong answers. That will tell you which of the two to work on.
+
+If your assistant or agent gives good answers in a demo and unreliable ones in real use, see how I can help on the [consulting page](/consulting).
+
+## Sources
+
+- [Anthropic: Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)
+- [Chroma: Context Rot, how increasing input tokens impacts LLM performance](https://www.trychroma.com/research/context-rot)
+- [Liu et al., TACL 2024: Lost in the Middle, how language models use long contexts](https://aclanthology.org/2024.tacl-1.9/)
+- [Lindenbauer et al., 2025: The Complexity Trap, observation masking compared with LLM summarization](https://arxiv.org/abs/2508.21433)
+- [OpenAI: Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+- [Anthropic: Prompt caching](https://platform.claude.com/docs/build-with-claude/prompt-caching)
